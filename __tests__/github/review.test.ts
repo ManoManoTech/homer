@@ -44,6 +44,10 @@ export const githubReviewMessageFixture = {
         action_id: 'review-message-actions',
         options: [
           {
+            text: { type: 'plain_text', text: 'Refresh' },
+            value: `review-refresh~~github:${projectId}~~${iid}`,
+          },
+          {
             text: { type: 'plain_text', text: 'Create a pipeline' },
             value: `review-create-pipeline~~github:${projectId}~~feat/github`,
           },
