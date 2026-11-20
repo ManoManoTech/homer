@@ -1,8 +1,15 @@
+import { readdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { logger } from '@/core/services/logger';
 import { federationReleaseTagManager } from '@/release/commands/create/managers/federationReleaseTagManager';
 import { semanticReleaseTagManager } from '@/release/commands/create/managers/semanticReleaseTagManager';
 import { stableDateReleaseTagManager } from '@/release/commands/create/managers/stableDateReleaseTagManager';
 import type { ReleaseManager } from '@/release/typings/ReleaseManager';
 import type { ReleaseTagManager } from '@/release/typings/ReleaseTagManager';
+
+// Relative to this file, so it also finds the plugins copied into the build.
+const RELEASE_PLUGIN_DIRECTORY = resolve(__dirname, '../../../plugins/release');
+const PLUGIN_FILE = /^(?<name>.+)(?<!\.d)\.(?:js|ts)$/;
 
 export default class ReleasePluginManager {
   // singleton to load release and release tag managers
@@ -15,15 +22,15 @@ export default class ReleasePluginManager {
     // provided release tag managers
     this.releaseTagManagers.set(
       'semanticReleaseTagManager',
-      semanticReleaseTagManager
+      semanticReleaseTagManager,
     );
     this.releaseTagManagers.set(
       'federationReleaseTagManager',
-      federationReleaseTagManager
+      federationReleaseTagManager,
     );
     this.releaseTagManagers.set(
       'stableDateReleaseTagManager',
-      stableDateReleaseTagManager
+      stableDateReleaseTagManager,
     );
   }
 
@@ -48,6 +55,37 @@ export default class ReleasePluginManager {
     } catch (error) {
       throw new Error(`${errMessage} Reason: ${error}`);
     }
+  }
+
+  /**
+   * Names of the files in `pluginDirectory` whose default export is a release
+   * manager. A file that cannot be loaded is left out, so that one broken
+   * plugin does not hide the others.
+   */
+  static async listInstalledReleaseManagers(
+    pluginDirectory = RELEASE_PLUGIN_DIRECTORY,
+  ): Promise<string[]> {
+    const names = (await readdir(pluginDirectory))
+      .map((fileName) => PLUGIN_FILE.exec(fileName)?.groups?.name)
+      .filter((name): name is string => name !== undefined);
+
+    const installed = await Promise.all(
+      names.map(async (name) => {
+        let plugin: Partial<ReleaseManager> | undefined;
+
+        try {
+          ({ default: plugin } = await import(`${pluginDirectory}/${name}`));
+        } catch (error) {
+          logger.error(error, `Cannot load release manager plugin "${name}".`);
+          return false;
+        }
+        return (
+          typeof plugin?.getReleaseStateUpdate === 'function' &&
+          typeof plugin?.isReadyToRelease === 'function'
+        );
+      }),
+    );
+    return names.filter((_, index) => installed[index]).sort();
   }
 
   static getReleaseManager(name: string) {

@@ -1,45 +1,92 @@
+import path from 'node:path';
 import ReleasePluginManager from '@/core/pluginManager/ReleasePluginManager';
 import { semanticReleaseTagManager } from '@/release/commands/create/managers/semanticReleaseTagManager';
 import defaultReleaseManager from '@root/plugins/release/defaultReleaseManager';
+
+const TEST_PLUGIN_DIRECTORY = path.resolve(
+  __dirname,
+  '../../__fixtures__/plugins/release',
+);
 
 describe('pluginManager', () => {
   beforeAll(async () => {
     // Due to singleton pattern, the release manager may already be loaded during test launch
     if (!ReleasePluginManager.getReleaseManager('defaultReleaseManager')) {
       await ReleasePluginManager.loadReleaseManagerPlugin(
-        '@root/plugins/release/defaultReleaseManager'
+        '@root/plugins/release/defaultReleaseManager',
       );
     }
   });
   it('should throw an error if the plugin is not found', async () => {
     await expect(async () =>
-      ReleasePluginManager.loadReleaseManagerPlugin('invalidPath')
+      ReleasePluginManager.loadReleaseManagerPlugin('invalidPath'),
     ).rejects.toThrow(
-      "Cannot load release manager plugin. Invalid path or plugin already loaded. Reason: Error: Cannot find module 'invalidPath' from 'src/core/pluginManager/ReleasePluginManager.ts'"
+      "Cannot load release manager plugin. Invalid path or plugin already loaded. Reason: Error: Cannot find module 'invalidPath' from 'src/core/pluginManager/ReleasePluginManager.ts'",
     );
   });
   it('should throw an error if the plugin is already added', async () => {
     await expect(async () =>
       ReleasePluginManager.loadReleaseManagerPlugin(
-        '@root/plugins/release/defaultReleaseManager'
-      )
+        '@root/plugins/release/defaultReleaseManager',
+      ),
     ).rejects.toThrow(
-      'Cannot load release manager plugin. Invalid path or plugin already loaded. Plugin: defaultReleaseManager'
+      'Cannot load release manager plugin. Invalid path or plugin already loaded. Plugin: defaultReleaseManager',
     );
   });
   it('should return release manager by name', async () => {
     expect(
-      ReleasePluginManager.getReleaseManager('defaultReleaseManager')
+      ReleasePluginManager.getReleaseManager('defaultReleaseManager'),
     ).toEqual(defaultReleaseManager);
   });
   it('should return a provided release manager', async () => {
     expect(
-      ReleasePluginManager.getReleaseManager('defaultReleaseManager')
+      ReleasePluginManager.getReleaseManager('defaultReleaseManager'),
     ).toEqual(defaultReleaseManager);
   });
   it('should return release tag manager by name', async () => {
     expect(
-      ReleasePluginManager.getReleaseTagManager('semanticReleaseTagManager')
+      ReleasePluginManager.getReleaseTagManager('semanticReleaseTagManager'),
     ).toEqual(semanticReleaseTagManager);
+  });
+  describe('installed release managers', () => {
+    it('lists the release managers of the plugin directory by name', async () => {
+      expect(
+        await ReleasePluginManager.listInstalledReleaseManagers(
+          TEST_PLUGIN_DIRECTORY,
+        ),
+      ).toEqual(['anotherValidManager', 'validManager']);
+    });
+    it('leaves out a file whose default export is not a release manager', async () => {
+      expect(
+        await ReleasePluginManager.listInstalledReleaseManagers(
+          TEST_PLUGIN_DIRECTORY,
+        ),
+      ).not.toContain('notAManager');
+    });
+    it('leaves out a file that fails to load', async () => {
+      expect(
+        await ReleasePluginManager.listInstalledReleaseManagers(
+          TEST_PLUGIN_DIRECTORY,
+        ),
+      ).not.toContain('brokenManager');
+    });
+    it('leaves out type declarations and source maps', async () => {
+      const names = await ReleasePluginManager.listInstalledReleaseManagers(
+        TEST_PLUGIN_DIRECTORY,
+      );
+
+      expect(names).not.toContain('typesOnly');
+      expect(names).not.toContain('typesOnly.d');
+      expect(names).not.toContain('validManager.js');
+    });
+    it('lists the built-in release managers by default', async () => {
+      expect(await ReleasePluginManager.listInstalledReleaseManagers()).toEqual(
+        [
+          'defaultReleaseManager',
+          'githubReleaseManager',
+          'libraryReleaseManager',
+        ],
+      );
+    });
   });
 });
