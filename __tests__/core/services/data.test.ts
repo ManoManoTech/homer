@@ -1,8 +1,10 @@
 import {
+  addProjectToChannel,
   addReviewToChannel,
   createRelease,
   createReleaseConfig,
   getProjectReleases,
+  getProjectsByChannelId,
   getReleaseConfig,
   getReleaseConfigs,
   removeReleaseConfig,
@@ -45,7 +47,8 @@ function pushRawReleaseEntry(
   values: Record<string, unknown>,
 ) {
   releaseModel.entries.push({
-    values,
+    // The column defaults to GitLab, so a stored row always has a provider.
+    values: { provider: 'gitlab', ...values },
     toJSON() {
       return this.values;
     },
@@ -112,6 +115,24 @@ describe('data service', () => {
         ts: 'ts-p2',
       }),
     ).toBe(true);
+  });
+
+  it('returns only the projects of the given channel', async () => {
+    await addProjectToChannel({ channelId: 'C1', projectId: 1 });
+    await addProjectToChannel({ channelId: 'C2', projectId: 2 });
+
+    const projects = await getProjectsByChannelId('C1');
+
+    expect(projects.map(({ projectId }) => projectId)).toEqual([1]);
+  });
+
+  it('returns only the releases of the given project', async () => {
+    await createRelease(makeRelease({ projectId: 1, tagName: 'v1.0.0' }));
+    await createRelease(makeRelease({ projectId: 2, tagName: 'v9.0.0' }));
+
+    const releases = await getProjectReleases(1);
+
+    expect(releases.map((r) => r.tagName)).toEqual(['v1.0.0']);
   });
 
   it('should return all releases for a project', async () => {
