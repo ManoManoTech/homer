@@ -1,11 +1,16 @@
 import {
   addReviewToChannel,
   createRelease,
+  createReleaseConfig,
   getProjectReleases,
+  getReleaseConfig,
+  getReleaseConfigs,
+  removeReleaseConfig,
   removeReviewsByMergeRequestIid,
   updateRelease,
+  updateReleaseConfig,
 } from '@/core/services/data';
-import type { DataRelease } from '@/core/typings/Data';
+import type { DataRelease, DataReleaseConfig } from '@/core/typings/Data';
 import { slackUserFixture } from '@root/__tests__/__fixtures__/slackUserFixture';
 
 const makeRelease = (overrides: Partial<DataRelease> = {}): DataRelease => ({
@@ -17,6 +22,21 @@ const makeRelease = (overrides: Partial<DataRelease> = {}): DataRelease => ({
   state: 'created',
   successfulDeployments: [],
   tagName: 'v1.0.0',
+  ...overrides,
+});
+
+const makeReleaseConfig = (
+  overrides: Partial<DataReleaseConfig> = {},
+): DataReleaseConfig => ({
+  createdBy: 'U1',
+  hasReleasePipeline: true,
+  notificationChannelIds: ['C2', 'C3'],
+  projectId: 1,
+  provider: 'gitlab',
+  releaseChannelId: 'C1',
+  releaseManager: 'defaultReleaseManager',
+  releaseTagManager: 'semanticReleaseTagManager',
+  updatedBy: 'U1',
   ...overrides,
 });
 
@@ -186,5 +206,110 @@ describe('data service', () => {
     const [release] = await getProjectReleases(60);
 
     expect(release.failedDeployments).toEqual([]);
+  });
+
+  describe('release configurations', () => {
+    it('reads back a created release configuration with its notification channels as a list', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({ description: 'my service', projectPath: 'g/p' }),
+      );
+
+      expect(await getReleaseConfig(1, 'gitlab')).toEqual({
+        createdBy: 'U1',
+        description: 'my service',
+        hasReleasePipeline: true,
+        notificationChannelIds: ['C2', 'C3'],
+        projectId: 1,
+        projectPath: 'g/p',
+        provider: 'gitlab',
+        releaseChannelId: 'C1',
+        releaseManager: 'defaultReleaseManager',
+        releaseTagManager: 'semanticReleaseTagManager',
+        updatedBy: 'U1',
+      });
+    });
+
+    it('returns no release configuration for a project that has none', async () => {
+      await createReleaseConfig(makeReleaseConfig({ projectId: 1 }));
+
+      expect(await getReleaseConfig(2, 'gitlab')).toBeUndefined();
+    });
+
+    it('keeps the release configurations of a GitLab and a GitHub project with the same id apart', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({ provider: 'gitlab', releaseChannelId: 'C-GL' }),
+      );
+      await createReleaseConfig(
+        makeReleaseConfig({ provider: 'github', releaseChannelId: 'C-GH' }),
+      );
+
+      expect((await getReleaseConfig(1, 'gitlab'))?.releaseChannelId).toBe(
+        'C-GL',
+      );
+      expect((await getReleaseConfig(1, 'github'))?.releaseChannelId).toBe(
+        'C-GH',
+      );
+    });
+
+    it('lists every release configuration', async () => {
+      await createReleaseConfig(makeReleaseConfig({ projectId: 1 }));
+      await createReleaseConfig(makeReleaseConfig({ projectId: 2 }));
+
+      const configs = await getReleaseConfigs();
+
+      expect(configs.map(({ projectId }) => projectId)).toEqual([1, 2]);
+      expect(configs[0].notificationChannelIds).toEqual(['C2', 'C3']);
+    });
+
+    it('changes only the given fields of a release configuration', async () => {
+      await createReleaseConfig(makeReleaseConfig());
+
+      await updateReleaseConfig(1, 'gitlab', {
+        notificationChannelIds: ['C9'],
+        updatedBy: 'U2',
+      });
+
+      expect(await getReleaseConfig(1, 'gitlab')).toEqual({
+        createdBy: 'U1',
+        hasReleasePipeline: true,
+        notificationChannelIds: ['C9'],
+        projectId: 1,
+        provider: 'gitlab',
+        releaseChannelId: 'C1',
+        releaseManager: 'defaultReleaseManager',
+        releaseTagManager: 'semanticReleaseTagManager',
+        updatedBy: 'U2',
+      });
+    });
+
+    it('does not change the release configuration of the same id on the other provider', async () => {
+      await createReleaseConfig(makeReleaseConfig({ provider: 'gitlab' }));
+      await createReleaseConfig(makeReleaseConfig({ provider: 'github' }));
+
+      await updateReleaseConfig(1, 'github', {
+        releaseChannelId: 'C-NEW',
+        updatedBy: 'U2',
+      });
+
+      expect((await getReleaseConfig(1, 'gitlab'))?.releaseChannelId).toBe(
+        'C1',
+      );
+    });
+
+    it('refuses to change a release configuration that does not exist', async () => {
+      await expect(
+        updateReleaseConfig(999, 'gitlab', { updatedBy: 'U2' }),
+      ).rejects.toThrow('Unable to find release config for gitlab project 999');
+    });
+
+    it('removes the release configuration of one provider only', async () => {
+      await createReleaseConfig(makeReleaseConfig({ provider: 'gitlab' }));
+      await createReleaseConfig(makeReleaseConfig({ provider: 'github' }));
+
+      await removeReleaseConfig(1, 'gitlab');
+
+      expect(await getReleaseConfig(1, 'gitlab')).toBeUndefined();
+      expect(await getReleaseConfig(1, 'github')).toBeDefined();
+    });
   });
 });

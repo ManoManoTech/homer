@@ -12,6 +12,8 @@ import type {
   DatabaseEntry,
   DataProject,
   DataRelease,
+  DataReleaseConfig,
+  DataReleaseConfigInternal,
   DataReleaseInternal,
   DataReview,
 } from '@/core/typings/Data';
@@ -84,6 +86,44 @@ const Release = sequelize.define<Model<DataReleaseInternal>>('Release', {
   tagName: { type: DataTypes.STRING, allowNull: false },
   ts: { type: DataTypes.STRING, allowNull: true },
 });
+
+/**
+ * One row per project. GitLab and GitHub ids collide, so the provider is part
+ * of the unique key.
+ */
+const ReleaseConfig = sequelize.define<Model<DataReleaseConfigInternal>>(
+  'ReleaseConfig',
+  {
+    createdBy: { type: DataTypes.STRING, allowNull: false },
+    description: { type: DataTypes.TEXT, allowNull: true },
+    hasReleasePipeline: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    notificationChannelIds: { type: DataTypes.TEXT, allowNull: false },
+    projectId: PROJECT_ID_ATTRIBUTE,
+    projectPath: { type: DataTypes.STRING, allowNull: true },
+    provider: {
+      type: DataTypes.STRING,
+      allowNull: false,
+      field: 'repoProvider',
+    },
+    releaseChannelId: { type: DataTypes.STRING, allowNull: false },
+    releaseManager: { type: DataTypes.STRING, allowNull: false },
+    releaseTagManager: { type: DataTypes.STRING, allowNull: true },
+    updatedBy: { type: DataTypes.STRING, allowNull: false },
+  },
+  {
+    indexes: [
+      {
+        name: 'ReleaseConfigs_repoProvider_projectId_key',
+        unique: true,
+        fields: ['repoProvider', 'projectId'],
+      },
+    ],
+  },
+);
 
 const Review = sequelize.define<Model<DataReview>>('Review', {
   channelId: { type: DataTypes.STRING, allowNull: false },
@@ -228,6 +268,65 @@ export async function createRelease(
     },
   });
   return formatRelease(releaseModel);
+}
+
+export async function createReleaseConfig(
+  releaseConfig: DataReleaseConfig,
+): Promise<void> {
+  await ReleaseConfig.create({
+    ...releaseConfig,
+    notificationChannelIds: JSON.stringify(
+      releaseConfig.notificationChannelIds,
+    ),
+  });
+}
+
+export async function getReleaseConfig(
+  projectId: number,
+  provider: ProviderType,
+): Promise<DataReleaseConfig | undefined> {
+  const releaseConfigModel = await ReleaseConfig.findOne({
+    where: { projectId, provider },
+  });
+  if (!releaseConfigModel) {
+    return undefined;
+  }
+  return formatReleaseConfig(releaseConfigModel);
+}
+
+export async function getReleaseConfigs(): Promise<DataReleaseConfig[]> {
+  return (await ReleaseConfig.findAll()).map(formatReleaseConfig);
+}
+
+export async function updateReleaseConfig(
+  projectId: number,
+  provider: ProviderType,
+  {
+    notificationChannelIds,
+    ...changes
+  }: Partial<Omit<DataReleaseConfig, 'createdBy' | 'projectId' | 'provider'>>,
+): Promise<void> {
+  const releaseConfigModel = await ReleaseConfig.findOne({
+    where: { projectId, provider },
+  });
+  if (releaseConfigModel === null) {
+    throw new Error(
+      `Unable to find release config for ${provider} project ${projectId}`,
+    );
+  }
+  await releaseConfigModel.update({
+    ...changes,
+    ...(notificationChannelIds !== undefined && {
+      notificationChannelIds: JSON.stringify(notificationChannelIds),
+    }),
+  });
+}
+
+export async function removeReleaseConfig(
+  projectId: number,
+  provider: ProviderType,
+): Promise<void> {
+  await ReleaseConfig.destroy({ where: { projectId, provider } });
 }
 
 export async function getProjectRelease(
@@ -456,6 +555,18 @@ function formatRelease(releaseModel: Model<DataReleaseInternal>): DataRelease {
     successfulDeployments: getReleaseDeployments(
       internalRelease.successfulDeployments,
     ),
+  };
+}
+
+function formatReleaseConfig(
+  releaseConfigModel: Model<DataReleaseConfigInternal>,
+): DataReleaseConfig {
+  const { notificationChannelIds, ...releaseConfig } =
+    toJSON(releaseConfigModel);
+
+  return {
+    ...releaseConfig,
+    notificationChannelIds: JSON.parse(notificationChannelIds),
   };
 }
 
