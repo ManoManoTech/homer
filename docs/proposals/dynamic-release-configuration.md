@@ -994,6 +994,17 @@ that applies unless the maintainer objects.
 | 5   | Is the test image built from the branch, or published with a pre-release tag?                                                                                    | Built from the branch.                                                                                  |
 | 6   | Add a property-testing library for the import round trip?                                                                                                        | No. A table of cases is enough for one function.                                                        |
 
+### Points from the review of steps 1 to 3
+
+A review of the first three commits left three points for the steps that use
+the code. Each has a default.
+
+| #   | Point                                                                                                                                                                                                            | Step | Default                                                                                                                  |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| 7   | A release manager that fails to load is left out of the list of installed managers. With the rule "a manager that is not installed is never accepted", a failure that passes blocks every save for its projects. | 7    | Load the list one time at start and keep it. A manager that fails at start is logged and stays out until the next start. |
+| 8   | One row with a malformed `notificationChannelIds` makes the function that reads every row throw. Section 3.6 promises that a broken row does not stop the others.                                                | 6    | The read function skips and logs a row that it cannot parse.                                                             |
+| 9   | A change reads the row, then writes it, with no transaction. Two changes at the same time: the last one wins.                                                                                                    | 8    | Accepted. The file had the same limit with two merges. The announcement in the channel shows each change.                |
+
 ---
 
 ## 6. Left out on purpose
