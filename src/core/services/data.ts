@@ -272,13 +272,23 @@ export async function createRelease(
 
 export async function createReleaseConfig(
   releaseConfig: DataReleaseConfig,
+  transaction?: Transaction,
 ): Promise<void> {
-  await ReleaseConfig.create({
-    ...releaseConfig,
-    notificationChannelIds: JSON.stringify(
-      releaseConfig.notificationChannelIds,
-    ),
-  });
+  await ReleaseConfig.create(
+    {
+      ...releaseConfig,
+      notificationChannelIds: JSON.stringify(
+        releaseConfig.notificationChannelIds,
+      ),
+    },
+    { transaction },
+  );
+}
+
+export async function hasReleaseConfigs(
+  transaction?: Transaction,
+): Promise<boolean> {
+  return (await ReleaseConfig.count({ transaction })) > 0;
 }
 
 export async function getReleaseConfig(

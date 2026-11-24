@@ -50,7 +50,7 @@ const configsSchema: JSONSchemaType<ProjectConfigurationsJSON> = {
   additionalProperties: false,
 };
 
-const validateProjectReleaseConfig = ajv.compile(configsSchema);
+export const validateProjectReleaseConfig = ajv.compile(configsSchema);
 
 export async function buildProjectReleaseConfigs(
   configs: ProjectConfigurationsJSON,

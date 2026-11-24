@@ -7,6 +7,7 @@ import {
   getProjectsByChannelId,
   getReleaseConfig,
   getReleaseConfigs,
+  hasReleaseConfigs,
   removeReleaseConfig,
   removeReviewsByMergeRequestIid,
   updateRelease,
@@ -301,6 +302,16 @@ describe('data service', () => {
         releaseTagManager: 'semanticReleaseTagManager',
         updatedBy: 'U2',
       });
+    });
+
+    it('reports no release configuration when the table is empty', async () => {
+      expect(await hasReleaseConfigs()).toEqual(false);
+    });
+
+    it('reports a release configuration when the table has one', async () => {
+      await createReleaseConfig(makeReleaseConfig());
+
+      expect(await hasReleaseConfigs()).toEqual(true);
     });
 
     it('keeps a field that is given as undefined', async () => {
