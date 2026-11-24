@@ -43,6 +43,13 @@ describe('pluginManager', () => {
       ReleasePluginManager.getReleaseManager('defaultReleaseManager'),
     ).toEqual(defaultReleaseManager);
   });
+  it('lists the names of the release tag managers', () => {
+    expect(ReleasePluginManager.listReleaseTagManagers()).toEqual([
+      'federationReleaseTagManager',
+      'semanticReleaseTagManager',
+      'stableDateReleaseTagManager',
+    ]);
+  });
   it('should return release tag manager by name', async () => {
     expect(
       ReleasePluginManager.getReleaseTagManager('semanticReleaseTagManager'),
@@ -95,6 +102,22 @@ describe('pluginManager', () => {
 
       expect(names).not.toContain('dotted.name');
       expect(names).not.toContain('.hiddenManager');
+    });
+    it('lists only the release managers that declare the given provider', async () => {
+      expect(
+        await ReleasePluginManager.listReleaseManagersOf(
+          'gitlab',
+          TEST_PLUGIN_DIRECTORY,
+        ),
+      ).toEqual(['validManager']);
+    });
+    it('lists no release manager for a provider that none declares', async () => {
+      expect(
+        await ReleasePluginManager.listReleaseManagersOf(
+          'github',
+          TEST_PLUGIN_DIRECTORY,
+        ),
+      ).toEqual([]);
     });
     it('lists the built-in release managers by default', async () => {
       expect(await ReleasePluginManager.listInstalledReleaseManagers()).toEqual(

@@ -7,6 +7,7 @@ const validManager: ReleaseManager = {
   async isReadyToRelease() {
     return true;
   },
+  providers: ['gitlab'],
 };
 
 export default validManager;
