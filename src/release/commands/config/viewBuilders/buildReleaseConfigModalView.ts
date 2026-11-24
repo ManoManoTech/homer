@@ -5,7 +5,7 @@ import type { ProviderType } from '@/core/typings/Provider';
 
 export const RELEASE_CONFIG_MODAL_CALLBACK_ID = 'release-config-modal';
 
-const PROVIDER_LABELS: Record<ProviderType, string> = {
+export const PROVIDER_LABELS: Record<ProviderType, string> = {
   gitlab: 'GitLab',
   github: 'GitHub',
 };
