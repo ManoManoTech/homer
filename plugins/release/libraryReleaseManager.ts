@@ -11,14 +11,14 @@ async function getReleaseStateUpdate(): Promise<ReleaseStateUpdate[]> {
 
 export async function isReadyToRelease(
   { projectId }: DataRelease,
-  mainBranchPipelineId: number
+  mainBranchPipelineId: number,
 ) {
   const pipelinesJobs = await fetchPipelineJobs(
     projectId,
-    mainBranchPipelineId
+    mainBranchPipelineId,
   );
   const buildJob = pipelinesJobs.find((job) =>
-    buildJobNames.includes(job.name)
+    buildJobNames.includes(job.name),
   );
   return buildJob?.status === 'success';
 }
@@ -26,6 +26,7 @@ export async function isReadyToRelease(
 const libraryReleaseManager: ReleaseManager = {
   getReleaseStateUpdate,
   isReadyToRelease,
+  providers: ['gitlab'],
 };
 
 export default libraryReleaseManager;

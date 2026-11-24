@@ -98,6 +98,7 @@ async function isReadyToRelease(
 const defaultReleaseManager: ReleaseManager = {
   getReleaseStateUpdate,
   isReadyToRelease,
+  providers: ['gitlab'],
 };
 
 export default defaultReleaseManager;
