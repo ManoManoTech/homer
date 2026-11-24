@@ -8,6 +8,7 @@ import { projectFixture } from '../__fixtures__/projectFixture';
 import { tagFixture } from '../__fixtures__/tagFixture';
 import { getSlackHeaders } from '../utils/getSlackHeaders';
 import { mockGitlabCall } from '../utils/mockGitlabCall';
+import { seedReleaseConfigs } from '../utils/seedReleaseConfigs';
 
 const CHANNEL_ID = 'C0XXXXXXXXX';
 
@@ -22,7 +23,7 @@ const fastProject = {
   tags: ['stable-20260202-2000', 'stable-20260202-2001'],
 };
 
-jest.mock('@root/config/homer/projects.json', () => ({
+const releaseConfigFile = {
   projects: [
     {
       description: 'a-slow-project',
@@ -41,7 +42,11 @@ jest.mock('@root/config/homer/projects.json', () => ({
       releaseTagManager: 'stableDateReleaseTagManager',
     },
   ],
-}));
+};
+
+beforeEach(async () => {
+  await seedReleaseConfigs(releaseConfigFile);
+});
 
 function buildTag(name: string): GitlabTag {
   return {

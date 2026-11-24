@@ -24,11 +24,13 @@ import { releaseFixture } from '../__fixtures__/releaseFixture';
 import { tagFixture } from '../__fixtures__/tagFixture';
 import { getSlackHeaders } from '../utils/getSlackHeaders';
 import { mockGitlabCall } from '../utils/mockGitlabCall';
+import { seedReleaseConfigs } from '../utils/seedReleaseConfigs';
 import { waitFor } from '../utils/waitFor';
 
 describe('release > createRelease', () => {
   let releaseConfig: ProjectReleaseConfig;
-  beforeAll(async () => {
+  beforeEach(async () => {
+    await seedReleaseConfigs();
     releaseConfig = await ConfigHelper.getProjectReleaseConfig(
       projectFixture.id,
     );

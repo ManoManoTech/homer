@@ -305,7 +305,15 @@ export async function getReleaseConfig(
 }
 
 export async function getReleaseConfigs(): Promise<DataReleaseConfig[]> {
-  return (await ReleaseConfig.findAll()).map(formatReleaseConfig);
+  return formatReadableReleaseConfigs(await ReleaseConfig.findAll());
+}
+
+export async function getReleaseConfigsByChannelId(
+  releaseChannelId: string,
+): Promise<DataReleaseConfig[]> {
+  return formatReadableReleaseConfigs(
+    await ReleaseConfig.findAll({ where: { releaseChannelId } }),
+  );
 }
 
 export async function updateReleaseConfig(
@@ -570,6 +578,24 @@ function formatRelease(releaseModel: Model<DataReleaseInternal>): DataRelease {
       internalRelease.successfulDeployments,
     ),
   };
+}
+
+/** One row that cannot be read must not hide the release configurations of the other projects. */
+function formatReadableReleaseConfigs(
+  releaseConfigModels: Model<DataReleaseConfigInternal>[],
+): DataReleaseConfig[] {
+  return releaseConfigModels.flatMap((releaseConfigModel) => {
+    try {
+      return [formatReleaseConfig(releaseConfigModel)];
+    } catch (error) {
+      const { projectId, provider } = toJSON(releaseConfigModel);
+      logger.error(
+        error,
+        `Cannot read the release configuration of ${provider} project ${projectId}.`,
+      );
+      return [];
+    }
+  });
 }
 
 function formatReleaseConfig(

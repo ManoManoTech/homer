@@ -77,7 +77,7 @@ export default class ReleasePluginManager {
       ),
     ];
 
-    const installed = await Promise.all(
+    const releaseManagerNames = await Promise.all(
       names.map(async (name) => {
         let plugin: Partial<ReleaseManager> | undefined;
 
@@ -85,15 +85,39 @@ export default class ReleasePluginManager {
           ({ default: plugin } = await import(`${pluginDirectory}/${name}`));
         } catch (error) {
           logger.error(error, `Cannot load release manager plugin "${name}".`);
-          return false;
+          return undefined;
         }
-        return (
-          typeof plugin?.getReleaseStateUpdate === 'function' &&
+        return typeof plugin?.getReleaseStateUpdate === 'function' &&
           typeof plugin?.isReadyToRelease === 'function'
-        );
+          ? name
+          : undefined;
       }),
     );
-    return names.filter((_, index) => installed[index]).sort();
+    return releaseManagerNames
+      .filter((name): name is string => name !== undefined)
+      .sort();
+  }
+
+  /**
+   * The release manager of that name, loaded on its first use. Only a name
+   * of the list of installed release managers reaches an import path.
+   */
+  static async findReleaseManager(
+    name: string,
+  ): Promise<ReleaseManager | undefined> {
+    const loadedReleaseManager = this.instance.releaseManagers.get(name);
+
+    if (loadedReleaseManager !== undefined) {
+      return loadedReleaseManager;
+    }
+    if (!(await this.listInstalledReleaseManagers()).includes(name)) {
+      return undefined;
+    }
+    const { default: releaseManager } = await import(
+      `${RELEASE_PLUGIN_DIRECTORY}/${name}`
+    );
+    this.instance.releaseManagers.set(name, releaseManager);
+    return releaseManager;
   }
 
   static getReleaseManager(name: string) {

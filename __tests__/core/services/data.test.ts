@@ -7,14 +7,16 @@ import {
   getProjectsByChannelId,
   getReleaseConfig,
   getReleaseConfigs,
+  getReleaseConfigsByChannelId,
   hasReleaseConfigs,
   removeReleaseConfig,
   removeReviewsByMergeRequestIid,
   updateRelease,
   updateReleaseConfig,
 } from '@/core/services/data';
-import type { DataRelease, DataReleaseConfig } from '@/core/typings/Data';
+import type { DataRelease } from '@/core/typings/Data';
 import { slackUserFixture } from '@root/__tests__/__fixtures__/slackUserFixture';
+import { makeReleaseConfig } from '@root/__tests__/utils/makeReleaseConfig';
 
 const makeRelease = (overrides: Partial<DataRelease> = {}): DataRelease => ({
   description: 'test release',
@@ -25,21 +27,6 @@ const makeRelease = (overrides: Partial<DataRelease> = {}): DataRelease => ({
   state: 'created',
   successfulDeployments: [],
   tagName: 'v1.0.0',
-  ...overrides,
-});
-
-const makeReleaseConfig = (
-  overrides: Partial<DataReleaseConfig> = {},
-): DataReleaseConfig => ({
-  createdBy: 'U1',
-  hasReleasePipeline: true,
-  notificationChannelIds: ['C2', 'C3'],
-  projectId: 1,
-  provider: 'gitlab',
-  releaseChannelId: 'C1',
-  releaseManager: 'defaultReleaseManager',
-  releaseTagManager: 'semanticReleaseTagManager',
-  updatedBy: 'U1',
   ...overrides,
 });
 
@@ -302,6 +289,38 @@ describe('data service', () => {
         releaseTagManager: 'semanticReleaseTagManager',
         updatedBy: 'U2',
       });
+    });
+
+    it('lists only the release configurations of the given release channel', async () => {
+      await createReleaseConfig(makeReleaseConfig({ projectId: 1 }));
+      await createReleaseConfig(
+        makeReleaseConfig({ projectId: 2, releaseChannelId: 'C9' }),
+      );
+
+      expect(
+        (await getReleaseConfigsByChannelId('C9')).map(
+          ({ projectId }) => projectId,
+        ),
+      ).toEqual([2]);
+    });
+
+    it('leaves a release configuration that cannot be read out of the lists', async () => {
+      const { Sequelize: SequelizeMock } = (await import('sequelize')) as any;
+
+      await createReleaseConfig(makeReleaseConfig({ projectId: 1 }));
+      pushRawReleaseEntry(SequelizeMock.models.ReleaseConfig, {
+        ...makeReleaseConfig({ projectId: 2 }),
+        notificationChannelIds: 'not json',
+      });
+
+      expect(
+        (await getReleaseConfigs()).map(({ projectId }) => projectId),
+      ).toEqual([1]);
+      expect(
+        (await getReleaseConfigsByChannelId('C1')).map(
+          ({ projectId }) => projectId,
+        ),
+      ).toEqual([1]);
     });
 
     it('reports no release configuration when the table is empty', async () => {

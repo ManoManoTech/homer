@@ -10,6 +10,7 @@ import ConfigHelper from '@/release/utils/ConfigHelper';
 import { slackUserFixture } from '@root/__tests__/__fixtures__/slackUserFixture';
 import { projectFixture } from '../__fixtures__/projectFixture';
 import { getSlackHeaders } from '../utils/getSlackHeaders';
+import { seedReleaseConfigs } from '../utils/seedReleaseConfigs';
 import { waitFor } from '../utils/waitFor';
 
 const RELEASE_TAG_NAME = 'stable-19700101-0100';
@@ -17,7 +18,8 @@ const RELEASE_TAG_NAME = 'stable-19700101-0100';
 describe('release > errors shown to the user', () => {
   let releaseConfig: ProjectReleaseConfig;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    await seedReleaseConfigs();
     releaseConfig = await ConfigHelper.getProjectReleaseConfig(
       projectFixture.id,
     );

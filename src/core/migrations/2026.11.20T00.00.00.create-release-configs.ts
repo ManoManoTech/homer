@@ -1,9 +1,5 @@
 import type { Migration } from '@/core/services/migrator';
 
-/**
- * Release configurations, one row per project. GitLab and GitHub project ids
- * collide, so the key is (repoProvider, projectId).
- */
 export const up: Migration = async ({ context: queryInterface }) => {
   await queryInterface.sequelize.transaction(async (transaction) => {
     await queryInterface.sequelize.query(

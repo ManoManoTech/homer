@@ -1,3 +1,48 @@
+# Upgrade to 4.x.x
+
+## Breaking change: the release configuration moves to the database
+
+Homer no longer reads `config/homer/projects.json` to know which projects it
+releases. It reads the `ReleaseConfigs` table.
+
+**What happens at the first start of this version**
+
+- A migration creates the `ReleaseConfigs` table.
+- If the table is empty, Homer copies the entries of
+  `config/homer/projects.json` into it. An entry without `provider` is copied
+  as a GitLab project.
+- Homer logs `Imported <n> release configuration(s) from projects.json. The
+file is not read again.`
+
+**Action required: none for the upgrade itself.** Deploy this version with the
+same `projects.json` as before.
+
+**After the first start, a change to `projects.json` has no effect.** The file
+is only read when the table is empty. To import the file again, empty the
+`ReleaseConfigs` table and restart Homer.
+
+**What to check in the logs of the first start**
+
+- `The release configuration file is not valid: nothing is imported.` The file
+  fails the schema. Homer starts, and the release commands answer that the
+  channel is not set up. Fix the file and restart.
+- `... is in the file more than once. Only its first entry is imported.`
+- `... has a release manager that is not installed: "<name>".` The entry is
+  copied, but the project cannot be released, and its deployment webhooks are
+  ignored, until the plugin is in `plugins/release`. The other projects are not
+  affected. Before this version, one unknown release manager stopped the
+  releases of every project.
+- An error from the database during the import stops the start. Nothing is
+  copied, so the next start tries again.
+
+**The bundled `projects.json` is now empty.** The example project it contained
+is no longer imported by an installation that did not replace the file.
+
+**Rolling back.** The previous version reads the file again. Keep the file
+until you are sure that you stay on this version.
+
+**Later.** The import and the file are removed in the next major version.
+
 # Upgrade to 2.x.x
 
 ## Database
