@@ -9,7 +9,8 @@ import type { ReleaseTagManager } from '@/release/typings/ReleaseTagManager';
 
 // Relative to this file, so it also finds the plugins copied into the build.
 const RELEASE_PLUGIN_DIRECTORY = resolve(__dirname, '../../../plugins/release');
-const PLUGIN_FILE = /^(?<name>.+)(?<!\.d)\.(?:js|ts)$/;
+// A name with a dot is not a plugin: declarations, source maps, test files.
+const PLUGIN_FILE = /^(?<name>[\w-]+)\.(?:js|ts)$/;
 
 export default class ReleasePluginManager {
   // singleton to load release and release tag managers
@@ -65,9 +66,16 @@ export default class ReleasePluginManager {
   static async listInstalledReleaseManagers(
     pluginDirectory = RELEASE_PLUGIN_DIRECTORY,
   ): Promise<string[]> {
-    const names = (await readdir(pluginDirectory))
-      .map((fileName) => PLUGIN_FILE.exec(fileName)?.groups?.name)
-      .filter((name): name is string => name !== undefined);
+    const entries = await readdir(pluginDirectory, { withFileTypes: true });
+    // A plugin can be there twice, as a source file and as a compiled file.
+    const names = [
+      ...new Set(
+        entries
+          .filter((entry) => !entry.isDirectory())
+          .map((entry) => PLUGIN_FILE.exec(entry.name)?.groups?.name)
+          .filter((name): name is string => name !== undefined),
+      ),
+    ];
 
     const installed = await Promise.all(
       names.map(async (name) => {

@@ -314,8 +314,12 @@ export async function updateReleaseConfig(
       `Unable to find release config for ${provider} project ${projectId}`,
     );
   }
+  // Sequelize writes NULL for a key that is present with an undefined value.
+  const givenChanges = Object.fromEntries(
+    Object.entries(changes).filter(([, value]) => value !== undefined),
+  );
   await releaseConfigModel.update({
-    ...changes,
+    ...givenChanges,
     ...(notificationChannelIds !== undefined && {
       notificationChannelIds: JSON.stringify(notificationChannelIds),
     }),

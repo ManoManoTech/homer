@@ -79,6 +79,23 @@ describe('pluginManager', () => {
       expect(names).not.toContain('typesOnly.d');
       expect(names).not.toContain('validManager.js');
     });
+    it('lists a manager once when it has a source file and a compiled file', async () => {
+      const names = await ReleasePluginManager.listInstalledReleaseManagers(
+        TEST_PLUGIN_DIRECTORY,
+      );
+
+      expect(names.filter((name) => name === 'anotherValidManager')).toEqual([
+        'anotherValidManager',
+      ]);
+    });
+    it('leaves out a release manager whose file name has a dot in it', async () => {
+      const names = await ReleasePluginManager.listInstalledReleaseManagers(
+        TEST_PLUGIN_DIRECTORY,
+      );
+
+      expect(names).not.toContain('dotted.name');
+      expect(names).not.toContain('.hiddenManager');
+    });
     it('lists the built-in release managers by default', async () => {
       expect(await ReleasePluginManager.listInstalledReleaseManagers()).toEqual(
         [

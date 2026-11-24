@@ -303,6 +303,22 @@ describe('data service', () => {
       });
     });
 
+    it('keeps a field that is given as undefined', async () => {
+      await createReleaseConfig(makeReleaseConfig({ description: 'Website' }));
+
+      await updateReleaseConfig(1, 'gitlab', {
+        description: undefined,
+        releaseChannelId: undefined,
+        updatedBy: 'U2',
+      });
+
+      expect(await getReleaseConfig(1, 'gitlab')).toMatchObject({
+        description: 'Website',
+        releaseChannelId: 'C1',
+        updatedBy: 'U2',
+      });
+    });
+
     it('does not change the release configuration of the same id on the other provider', async () => {
       await createReleaseConfig(makeReleaseConfig({ provider: 'gitlab' }));
       await createReleaseConfig(makeReleaseConfig({ provider: 'github' }));
