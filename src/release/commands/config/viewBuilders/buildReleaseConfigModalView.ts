@@ -1,21 +1,28 @@
 import type { KnownBlock, ModalView, PlainTextOption } from '@slack/web-api';
 import ReleasePluginManager from '@/core/pluginManager/ReleasePluginManager';
+import {
+  getReleaseConfig,
+  getReleaseConfigsByChannelId,
+} from '@/core/services/data';
 import { isGithubConfigured } from '@/core/services/github';
+import type { DataReleaseConfig } from '@/core/typings/Data';
 import type { ProviderType } from '@/core/typings/Provider';
+import { formatProjectRef, parseProjectRef } from '@/core/utils/projectRef';
+import { PROVIDER_LABELS } from '../utils/providerLabels';
 
 export const RELEASE_CONFIG_MODAL_CALLBACK_ID = 'release-config-modal';
 
-export const PROVIDER_LABELS: Record<ProviderType, string> = {
-  gitlab: 'GitLab',
-  github: 'GitHub',
-};
-
-/** What the modal shows. It travels in the `private_metadata` of the view. */
+/**
+ * What the modal shows. It travels in the `private_metadata` of the view.
+ * With neither a provider nor a project, the modal has no form.
+ */
 export interface ReleaseConfigModalState {
   /** Channel where the command was run. */
   channelId: string;
-  /** Provider of the new configuration. Without it, the modal has no form. */
+  /** Provider of the new configuration that the form creates. */
   newConfigurationProvider?: ProviderType;
+  /** Reference of the project whose configuration the form changes. */
+  projectRef?: string;
 }
 
 export function parseReleaseConfigModalState(
@@ -38,112 +45,214 @@ export function buildReleaseConfigModalLoadingView(): ModalView {
   };
 }
 
+/** @param notice a sentence shown in place of a form. */
 export async function buildReleaseConfigModalView(
   state: ReleaseConfigModalState,
+  notice?: string,
 ): Promise<ModalView> {
-  const { newConfigurationProvider } = state;
+  const { channelId, newConfigurationProvider, projectRef } = state;
   const view: ModalView = {
     type: 'modal',
     callback_id: RELEASE_CONFIG_MODAL_CALLBACK_ID,
-    private_metadata: JSON.stringify(state),
+    private_metadata: JSON.stringify({ channelId }),
     title: { type: 'plain_text', text: 'Release configuration' },
-    blocks: [buildNewConfigurationBlock()],
+    blocks: await buildTopBlocks(channelId),
+  };
+  const showNotice = (text: string) => {
+    view.blocks.push(
+      { type: 'divider' },
+      {
+        type: 'section',
+        block_id: 'release-config-notice-block',
+        text: { type: 'mrkdwn', text },
+      },
+    );
+    return view;
   };
 
+  if (notice !== undefined) {
+    return showNotice(notice);
+  }
+  if (projectRef !== undefined) {
+    const { projectId, provider } = parseProjectRef(projectRef);
+    const releaseConfig = await getReleaseConfig(projectId, provider);
+
+    if (releaseConfig === undefined) {
+      return showNotice('This release configuration no longer exists.');
+    }
+    const formBlocks = await buildFormBlocks(
+      `change-${provider}-${projectId}`,
+      provider,
+      releaseConfig,
+    );
+
+    if (formBlocks === undefined) {
+      return showNotice(getNoReleaseManagerNotice(provider));
+    }
+    view.private_metadata = JSON.stringify({ channelId, projectRef });
+    view.title.text = 'Change release config';
+    view.submit = { type: 'plain_text', text: 'Save' };
+    view.blocks.push({ type: 'divider' }, ...formBlocks);
+    return view;
+  }
   if (newConfigurationProvider === undefined) {
     return view;
   }
-  const releaseManagers = await ReleasePluginManager.listReleaseManagersOf(
+  const formBlocks = await buildFormBlocks(
+    `new-${newConfigurationProvider}`,
     newConfigurationProvider,
+    { hasReleasePipeline: true, releaseChannelId: channelId },
   );
-  const providerLabel = PROVIDER_LABELS[newConfigurationProvider];
 
   view.title.text = 'New release config';
-  view.blocks.push({ type: 'divider' });
 
-  if (releaseManagers.length === 0) {
-    view.blocks.push({
-      type: 'section',
-      text: {
-        type: 'mrkdwn',
-        text: `No installed release manager supports ${providerLabel} projects, so Homer cannot release one.`,
-      },
-    });
-    return view;
+  if (formBlocks === undefined) {
+    return showNotice(getNoReleaseManagerNotice(newConfigurationProvider));
   }
+  view.private_metadata = JSON.stringify({
+    channelId,
+    newConfigurationProvider,
+  });
   view.submit = { type: 'plain_text', text: 'Create' };
-  view.blocks.push(
-    ...buildFormBlocks({
-      blockIdSuffix: `new-${newConfigurationProvider}`,
-      providerLabel,
-      releaseChannelId: state.channelId,
-      releaseManagers,
-    }),
-  );
+  view.blocks.push({ type: 'divider' }, ...formBlocks);
   return view;
 }
 
-function buildNewConfigurationBlock(): KnownBlock {
+function getNoReleaseManagerNotice(provider: ProviderType): string {
+  return `No installed release manager supports ${PROVIDER_LABELS[provider]} projects, so Homer cannot release one.`;
+}
+
+async function buildTopBlocks(channelId: string): Promise<KnownBlock[]> {
+  const channelReleaseConfigs = await getReleaseConfigsByChannelId(channelId);
   const providers: ProviderType[] = isGithubConfigured()
     ? ['gitlab', 'github']
     : ['gitlab'];
 
-  return {
-    type: 'actions',
-    block_id: 'release-config-new-block',
-    elements: providers.map((provider) => ({
-      type: 'button',
-      action_id: `release-config-new-${provider}-action`,
-      text: {
-        type: 'plain_text',
-        text: `New ${PROVIDER_LABELS[provider]} configuration`,
-      },
-      value: provider,
-    })),
-  };
+  return [
+    ...(channelReleaseConfigs.length > 0
+      ? [
+          {
+            type: 'actions',
+            block_id: 'release-config-load-block',
+            elements: [
+              {
+                type: 'static_select',
+                action_id: 'release-config-load-action',
+                placeholder: {
+                  type: 'plain_text',
+                  text: 'Configurations of this channel',
+                },
+                // Slack refuses more than 100 options.
+                options: channelReleaseConfigs
+                  .slice(0, 100)
+                  .map(({ projectId, projectPath, provider }) => ({
+                    text: {
+                      type: 'plain_text',
+                      text: `${projectPath ?? projectId} (${PROVIDER_LABELS[provider]})`.slice(
+                        -75,
+                      ),
+                    },
+                    value: formatProjectRef({ projectId, provider }),
+                  })),
+              },
+            ],
+          } satisfies KnownBlock,
+        ]
+      : []),
+    {
+      type: 'actions',
+      block_id: 'release-config-new-block',
+      elements: providers.map((provider) => ({
+        type: 'button',
+        action_id: `release-config-new-${provider}-action`,
+        text: {
+          type: 'plain_text',
+          text: `New ${PROVIDER_LABELS[provider]} configuration`,
+        },
+        value: provider,
+      })),
+    },
+    {
+      type: 'context',
+      block_id: 'release-config-help-block',
+      elements: [
+        {
+          type: 'mrkdwn',
+          text: 'To change a project of another channel: `/homer release config <gitlab|github> <project id or path>`',
+        },
+      ],
+    },
+  ];
 }
 
-interface FormData {
-  /**
-   * Slack keeps what the user typed in a block that has the same id in the
-   * updated view. The suffix makes the blocks of another form new blocks.
-   */
-  blockIdSuffix: string;
-  providerLabel: string;
-  releaseChannelId: string;
-  releaseManagers: string[];
-}
-
-function buildFormBlocks({
-  blockIdSuffix,
-  providerLabel,
-  releaseChannelId,
-  releaseManagers,
-}: FormData): KnownBlock[] {
+/**
+ * @param blockIdSuffix Slack keeps what the user typed in a block that has
+ * the same id in the updated view. The suffix makes the blocks of another
+ * form new blocks.
+ * @param releaseConfig the values that the form starts with. A project id
+ * means that the form changes an existing configuration.
+ * @returns nothing when there is no release manager to choose: Slack refuses
+ * a select with no option.
+ */
+async function buildFormBlocks(
+  blockIdSuffix: string,
+  provider: ProviderType,
+  releaseConfig: Partial<DataReleaseConfig>,
+): Promise<KnownBlock[] | undefined> {
+  const {
+    description,
+    hasReleasePipeline,
+    notificationChannelIds = [],
+    projectId,
+    projectPath,
+    releaseChannelId,
+    releaseManager,
+    releaseTagManager,
+  } = releaseConfig;
   const releasePipelineOption: PlainTextOption = {
     text: { type: 'plain_text', text: 'This project has a release pipeline' },
     value: 'hasReleasePipeline',
   };
+  const tagManagerOptions =
+    ReleasePluginManager.listReleaseTagManagers().map(toOption);
+  const { options: managerOptions, initialOption: initialManagerOption } =
+    await buildReleaseManagerOptions(provider, releaseManager);
 
+  if (managerOptions.length === 0) {
+    return undefined;
+  }
   return [
     {
       type: 'section',
       block_id: 'release-config-provider-block',
-      text: { type: 'mrkdwn', text: `*Provider:* ${providerLabel}` },
-    },
-    {
-      type: 'input',
-      block_id: `release-config-project-block-${blockIdSuffix}`,
-      label: { type: 'plain_text', text: 'Project' },
-      hint: {
-        type: 'plain_text',
-        text: 'The id of the project, or its path: 1148 or group/project.',
-      },
-      element: {
-        type: 'plain_text_input',
-        action_id: 'release-config-project-input',
+      text: {
+        type: 'mrkdwn',
+        text: `*Provider:* ${PROVIDER_LABELS[provider]}`,
       },
     },
+    projectId === undefined
+      ? {
+          type: 'input',
+          block_id: `release-config-project-block-${blockIdSuffix}`,
+          label: { type: 'plain_text', text: 'Project' },
+          hint: {
+            type: 'plain_text',
+            text: 'The id of the project, or its path: 1148 or group/project.',
+          },
+          element: {
+            type: 'plain_text_input',
+            action_id: 'release-config-project-input',
+          },
+        }
+      : {
+          // The key of a configuration does not change.
+          type: 'section',
+          block_id: 'release-config-project-text-block',
+          text: {
+            type: 'mrkdwn',
+            text: `*Project:* ${projectPath ? `${projectPath} (${projectId})` : projectId}`,
+          },
+        },
     {
       type: 'input',
       block_id: `release-config-manager-block-${blockIdSuffix}`,
@@ -151,11 +260,8 @@ function buildFormBlocks({
       element: {
         type: 'static_select',
         action_id: 'release-config-manager-input',
-        options: releaseManagers.map(toOption),
-        // Nothing to choose when there is only one.
-        ...(releaseManagers.length === 1 && {
-          initial_option: toOption(releaseManagers[0]),
-        }),
+        options: managerOptions,
+        ...(initialManagerOption && { initial_option: initialManagerOption }),
       },
     },
     {
@@ -166,7 +272,12 @@ function buildFormBlocks({
       element: {
         type: 'static_select',
         action_id: 'release-config-tag-manager-input',
-        options: ReleasePluginManager.listReleaseTagManagers().map(toOption),
+        options: tagManagerOptions,
+        ...(tagManagerOptions.some(
+          ({ value }) => value === releaseTagManager,
+        ) && {
+          initial_option: toOption(releaseTagManager as string),
+        }),
       },
     },
     {
@@ -195,6 +306,9 @@ function buildFormBlocks({
       element: {
         type: 'plain_text_input',
         action_id: 'release-config-notification-channels-input',
+        ...(notificationChannelIds.length > 0 && {
+          initial_value: notificationChannelIds.join(', '),
+        }),
       },
     },
     {
@@ -206,7 +320,7 @@ function buildFormBlocks({
         type: 'checkboxes',
         action_id: 'release-config-options-input',
         options: [releasePipelineOption],
-        initial_options: [releasePipelineOption],
+        ...(hasReleasePipeline && { initial_options: [releasePipelineOption] }),
       },
     },
     {
@@ -217,9 +331,54 @@ function buildFormBlocks({
       element: {
         type: 'plain_text_input',
         action_id: 'release-config-description-input',
+        ...(description && { initial_value: description }),
       },
     },
   ];
+}
+
+/**
+ * The release managers that fit the provider. The one a configuration already
+ * has stays in the list when it does not fit, or its other fields could not
+ * be saved. One that is not installed is never offered.
+ */
+async function buildReleaseManagerOptions(
+  provider: ProviderType,
+  currentReleaseManager: string | undefined,
+): Promise<{ options: PlainTextOption[]; initialOption?: PlainTextOption }> {
+  const fittingReleaseManagers =
+    await ReleasePluginManager.listReleaseManagersOf(provider);
+  const options = fittingReleaseManagers.map(toOption);
+
+  if (currentReleaseManager === undefined) {
+    return {
+      options,
+      // Nothing to choose when there is only one.
+      initialOption: options.length === 1 ? options[0] : undefined,
+    };
+  }
+  if (fittingReleaseManagers.includes(currentReleaseManager)) {
+    return { options, initialOption: toOption(currentReleaseManager) };
+  }
+  const installedReleaseManager = await ReleasePluginManager.findReleaseManager(
+    currentReleaseManager,
+  );
+
+  if (installedReleaseManager === undefined) {
+    return { options };
+  }
+  const currentOption: PlainTextOption = {
+    text: {
+      type: 'plain_text',
+      text: `${currentReleaseManager} (${
+        installedReleaseManager.providers === undefined
+          ? 'provider not declared'
+          : 'does not fit this provider'
+      })`,
+    },
+    value: currentReleaseManager,
+  };
+  return { options: [...options, currentOption], initialOption: currentOption };
 }
 
 function toOption(value: string): PlainTextOption {

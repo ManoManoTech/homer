@@ -2,18 +2,27 @@ import type {
   ActionsBlock,
   Button,
   Checkboxes,
+  ContextBlock,
   InputBlock,
   ModalView,
+  MrkdwnElement,
   PlainTextInput,
   SectionBlock,
   StaticSelect,
 } from '@slack/web-api';
 import request from 'supertest';
 import { app } from '@/app';
-import { createReleaseConfig, getReleaseConfig } from '@/core/services/data';
+import {
+  createRelease,
+  createReleaseConfig,
+  getReleaseConfig,
+  removeReleaseConfig,
+  updateReleaseConfig,
+} from '@/core/services/data';
 import { logger } from '@/core/services/logger';
 import { slackBotWebClient } from '@/core/services/slack';
 import { projectFixture } from '../__fixtures__/projectFixture';
+import { slackUserFixture } from '../__fixtures__/slackUserFixture';
 import { getSlackHeaders } from '../utils/getSlackHeaders';
 import { makeReleaseConfig } from '../utils/makeReleaseConfig';
 import { mockGitlabCall } from '../utils/mockGitlabCall';
@@ -36,8 +45,16 @@ async function sendCommand(text: string) {
     .send(body);
 }
 
-async function openModal(): Promise<ModalView> {
-  await sendCommand('release config');
+async function openModal(text = 'release config'): Promise<ModalView> {
+  const updateCount = (slackBotWebClient.views.update as jest.Mock).mock.calls
+    .length;
+
+  await sendCommand(text);
+  await waitFor(() => {
+    expect(
+      (slackBotWebClient.views.update as jest.Mock).mock.calls.length,
+    ).toBeGreaterThan(updateCount);
+  });
   return lastUpdatedView();
 }
 
@@ -109,18 +126,17 @@ const RELEASE_CHANNEL_BLOCK = 'release-config-release-channel-block-new-gitlab';
 const NOTIFICATION_CHANNELS_BLOCK =
   'release-config-notification-channels-block-new-gitlab';
 
-async function submitNewConfiguration(
-  form: SubmittedForm = {},
-  privateMetadata: Record<string, unknown> = {
-    channelId: CHANNEL_ID,
-    newConfigurationProvider: 'gitlab',
-  },
+async function submitForm(
+  form: SubmittedForm,
+  privateMetadata: Record<string, unknown>,
+  blockIdSuffix: string,
+  userId: string,
 ) {
   const {
     description,
     hasReleasePipeline = true,
     notificationChannelIds = 'C2, C3',
-    project = `${projectFixture.id}`,
+    project,
     releaseChannelId = 'C1',
     releaseManager = 'defaultReleaseManager',
     releaseTagManager = 'semanticReleaseTagManager',
@@ -130,44 +146,46 @@ async function submitNewConfiguration(
   const body = {
     payload: JSON.stringify({
       type: 'view_submission',
-      user: { id: 'U1' },
+      user: { id: userId },
       view: {
         callback_id: 'release-config-modal',
         private_metadata: JSON.stringify(privateMetadata),
         state: {
           values: {
-            [PROJECT_BLOCK]: {
-              'release-config-project-input': { value: project },
-            },
-            [MANAGER_BLOCK]: {
+            ...(project !== undefined && {
+              [`release-config-project-block-${blockIdSuffix}`]: {
+                'release-config-project-input': { value: project },
+              },
+            }),
+            [`release-config-manager-block-${blockIdSuffix}`]: {
               'release-config-manager-input': {
                 selected_option: selected(releaseManager),
               },
             },
-            [TAG_MANAGER_BLOCK]: {
+            [`release-config-tag-manager-block-${blockIdSuffix}`]: {
               'release-config-tag-manager-input': {
                 selected_option: selected(releaseTagManager),
               },
             },
-            [RELEASE_CHANNEL_BLOCK]: {
+            [`release-config-release-channel-block-${blockIdSuffix}`]: {
               'release-config-release-channel-input': {
                 value: releaseChannelId,
               },
             },
-            [NOTIFICATION_CHANNELS_BLOCK]: {
+            [`release-config-notification-channels-block-${blockIdSuffix}`]: {
               'release-config-notification-channels-input': {
                 value:
                   notificationChannelIds === '' ? null : notificationChannelIds,
               },
             },
-            'release-config-options-block-new-gitlab': {
+            [`release-config-options-block-${blockIdSuffix}`]: {
               'release-config-options-input': {
                 selected_options: hasReleasePipeline
                   ? [{ value: 'hasReleasePipeline' }]
                   : [],
               },
             },
-            'release-config-description-block-new-gitlab': {
+            [`release-config-description-block-${blockIdSuffix}`]: {
               'release-config-description-input': {
                 value: description ?? null,
               },
@@ -182,6 +200,70 @@ async function submitNewConfiguration(
     .post('/api/v1/homer/interactive')
     .set(getSlackHeaders(body))
     .send(body);
+}
+
+async function submitNewConfiguration(
+  form: SubmittedForm = {},
+  privateMetadata: Record<string, unknown> = {
+    channelId: CHANNEL_ID,
+    newConfigurationProvider: 'gitlab',
+  },
+) {
+  return submitForm(
+    { project: `${projectFixture.id}`, ...form },
+    privateMetadata,
+    'new-gitlab',
+    'U1',
+  );
+}
+
+const CHANGE_SUFFIX = `change-gitlab-${projectFixture.id}`;
+const CHANGE_MANAGER_BLOCK = `release-config-manager-block-${CHANGE_SUFFIX}`;
+const CHANGE_RELEASE_CHANNEL_BLOCK = `release-config-release-channel-block-${CHANGE_SUFFIX}`;
+
+/** Submits the form of the configuration of `projectFixture`, as user U2. */
+async function submitChange(form: SubmittedForm = {}) {
+  return submitForm(
+    form,
+    { channelId: CHANNEL_ID, projectRef: `${projectFixture.id}` },
+    CHANGE_SUFFIX,
+    'U2',
+  );
+}
+
+async function sendBlockAction(
+  action: Record<string, unknown>,
+  view: ModalView,
+) {
+  const body = {
+    payload: JSON.stringify({
+      type: 'block_actions',
+      actions: [action],
+      view: { ...view, id: 'viewId', state: { values: {} } },
+    }),
+  };
+  const updateCount = (slackBotWebClient.views.update as jest.Mock).mock.calls
+    .length;
+
+  await request(app)
+    .post('/api/v1/homer/interactive')
+    .set(getSlackHeaders(body))
+    .send(body);
+  await waitFor(() => {
+    expect(
+      (slackBotWebClient.views.update as jest.Mock).mock.calls.length,
+    ).toBeGreaterThan(updateCount);
+  });
+
+  return lastUpdatedView();
+}
+
+function blockOf<Block>(view: ModalView, blockId: string): Block {
+  return view.blocks.find(({ block_id }) => block_id === blockId) as Block;
+}
+
+function textOf(view: ModalView, blockId: string): string | undefined {
+  return blockOf<SectionBlock>(view, blockId)?.text?.text;
 }
 
 function postedMessages(): { channel: string; text: string }[] {
@@ -621,6 +703,516 @@ describe('release > configuration modal', () => {
         }),
         'Release configuration created',
       );
+    });
+  });
+
+  describe('list of the configurations of the channel', () => {
+    it('is not shown in a channel that has no release configuration', async () => {
+      const view = await openModal();
+
+      expect(blockOf(view, 'release-config-load-block')).toBeUndefined();
+    });
+
+    it('holds the release configurations of the channel only', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({
+          projectId: 1,
+          projectPath: 'group/website',
+          releaseChannelId: CHANNEL_ID,
+        }),
+      );
+      await createReleaseConfig(
+        makeReleaseConfig({
+          projectId: 2,
+          provider: 'github',
+          releaseChannelId: CHANNEL_ID,
+        }),
+      );
+      await createReleaseConfig(
+        makeReleaseConfig({ projectId: 3, releaseChannelId: 'C9' }),
+      );
+
+      const view = await openModal();
+      const select = blockOf<ActionsBlock>(view, 'release-config-load-block')
+        .elements[0] as StaticSelect;
+
+      expect(
+        (select.options ?? []).map(({ text, value }) => [text.text, value]),
+      ).toEqual([
+        ['group/website (GitLab)', '1'],
+        ['2 (GitHub)', 'github:2'],
+      ]);
+    });
+
+    it('explains how to open the configuration of a project of another channel', async () => {
+      const view = await openModal();
+
+      expect(
+        (
+          blockOf<ContextBlock>(view, 'release-config-help-block')
+            .elements[0] as MrkdwnElement
+        ).text,
+      ).toEqual(
+        'To change a project of another channel: `/homer release config <gitlab|github> <project id or path>`',
+      );
+    });
+  });
+
+  describe('with a loaded configuration', () => {
+    beforeEach(async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({
+          description: 'The website',
+          hasReleasePipeline: false,
+          projectId: projectFixture.id,
+          projectPath: 'diaspora/diaspora-project-site',
+          releaseChannelId: CHANNEL_ID,
+        }),
+      );
+    });
+
+    async function loadFromList(): Promise<ModalView> {
+      return sendBlockAction(
+        {
+          action_id: 'release-config-load-action',
+          selected_option: { value: `${projectFixture.id}` },
+        },
+        await openModal(),
+      );
+    }
+
+    it('shows a form that saves a change, after a choice in the list of the channel', async () => {
+      const view = await loadFromList();
+
+      expect(view.title).toEqual({
+        type: 'plain_text',
+        text: 'Change release config',
+      });
+      expect(view.submit).toEqual({ type: 'plain_text', text: 'Save' });
+    });
+
+    it('shows the provider and the project as text', async () => {
+      const view = await loadFromList();
+
+      expect(textOf(view, 'release-config-provider-block')).toEqual(
+        '*Provider:* GitLab',
+      );
+      expect(textOf(view, 'release-config-project-text-block')).toEqual(
+        `*Project:* diaspora/diaspora-project-site (${projectFixture.id})`,
+      );
+      expect(
+        inputBlocksOf(view).some(({ block_id }) =>
+          block_id?.startsWith('release-config-project-block'),
+        ),
+      ).toEqual(false);
+    });
+
+    it('fills the form with the values of the configuration', async () => {
+      const view = await loadFromList();
+
+      expect(
+        elementOf<StaticSelect>(view, 'release-config-manager-block')
+          .initial_option?.value,
+      ).toEqual('defaultReleaseManager');
+      expect(
+        elementOf<StaticSelect>(view, 'release-config-tag-manager-block')
+          .initial_option?.value,
+      ).toEqual('semanticReleaseTagManager');
+      expect(
+        elementOf<PlainTextInput>(view, 'release-config-release-channel-block')
+          .initial_value,
+      ).toEqual(CHANNEL_ID);
+      expect(
+        elementOf<PlainTextInput>(
+          view,
+          'release-config-notification-channels-block',
+        ).initial_value,
+      ).toEqual('C2, C3');
+      expect(
+        elementOf<PlainTextInput>(view, 'release-config-description-block')
+          .initial_value,
+      ).toEqual('The website');
+      expect(
+        elementOf<Checkboxes>(view, 'release-config-options-block')
+          .initial_options,
+      ).toBeUndefined();
+    });
+
+    it('gives its inputs block ids that the new configuration form does not have', async () => {
+      const changeBlockIds = inputBlocksOf(await loadFromList()).map(
+        ({ block_id }) => block_id,
+      );
+      const newBlockIds = inputBlocksOf(
+        await clickNewConfiguration('gitlab', await openModal()),
+      ).map(({ block_id }) => block_id);
+
+      expect(changeBlockIds).toHaveLength(6);
+      expect(
+        changeBlockIds.filter((blockId) => newBlockIds.includes(blockId)),
+      ).toEqual([]);
+    });
+
+    it('opens on the configuration of the project given by id in the command', async () => {
+      mockGitlabCall(`/projects/${projectFixture.id}`, projectFixture);
+
+      const view = await openModal(
+        `release config gitlab ${projectFixture.id}`,
+      );
+
+      expect(textOf(view, 'release-config-project-text-block')).toEqual(
+        `*Project:* diaspora/diaspora-project-site (${projectFixture.id})`,
+      );
+    });
+
+    it('opens on the configuration of the project given by path in the command', async () => {
+      mockGitlabCall('/projects?search=diaspora%2Fdiaspora-project-site', [
+        projectFixture,
+      ]);
+
+      const view = await openModal(
+        'release config gitlab diaspora/diaspora-project-site',
+      );
+
+      expect(view.submit).toEqual({ type: 'plain_text', text: 'Save' });
+    });
+
+    it('opens with no form and says so when the project of the command has no configuration', async () => {
+      mockGitlabCall('/projects/4242', { ...projectFixture, id: 4242 });
+
+      const view = await openModal('release config gitlab 4242');
+
+      expect(textOf(view, 'release-config-notice-block')).toEqual(
+        'No release configuration for `gitlab 4242`.',
+      );
+      expect(view.submit).toBeUndefined();
+      expect(inputBlocksOf(view)).toEqual([]);
+    });
+
+    it('opens with no form and says so when the path of the command matches no project', async () => {
+      mockGitlabCall('/projects?search=nothing', []);
+
+      const view = await openModal('release config gitlab nothing');
+
+      expect(textOf(view, 'release-config-notice-block')).toEqual(
+        "Homer cannot find `nothing` on GitLab. Check that Homer's account can see it.",
+      );
+    });
+
+    it('answers with the usage when the provider of the command is unknown', async () => {
+      const response = await sendCommand('release config bitbucket 12');
+
+      expect(response.text).toContain(
+        'Usage: `/homer release config` or `/homer release config <gitlab|github> <project id or path>`',
+      );
+    });
+
+    it('keeps the release manager of the configuration in the list when it does not fit the provider', async () => {
+      await updateReleaseConfig(projectFixture.id, 'gitlab', {
+        releaseManager: 'githubReleaseManager',
+      });
+
+      const select = elementOf<StaticSelect>(
+        await loadFromList(),
+        'release-config-manager-block',
+      );
+
+      expect(select.initial_option).toEqual({
+        text: {
+          type: 'plain_text',
+          text: 'githubReleaseManager (does not fit this provider)',
+        },
+        value: 'githubReleaseManager',
+      });
+      expect(optionValuesOf(select)).toEqual([
+        'defaultReleaseManager',
+        'libraryReleaseManager',
+        'githubReleaseManager',
+      ]);
+    });
+
+    it('selects no release manager when the one of the configuration is not installed', async () => {
+      await updateReleaseConfig(projectFixture.id, 'gitlab', {
+        releaseManager: 'missingReleaseManager',
+      });
+
+      const select = elementOf<StaticSelect>(
+        await loadFromList(),
+        'release-config-manager-block',
+      );
+
+      expect(select.initial_option).toBeUndefined();
+      expect(optionValuesOf(select)).toEqual([
+        'defaultReleaseManager',
+        'libraryReleaseManager',
+      ]);
+    });
+
+    describe('and submitted', () => {
+      beforeEach(() => {
+        (slackBotWebClient.chat.postMessage as jest.Mock).mockResolvedValue({
+          ok: true,
+        });
+      });
+
+      it('stores the changed values and who changed them', async () => {
+        const response = await submitChange({
+          hasReleasePipeline: true,
+          notificationChannelIds: 'C4',
+          releaseChannelId: 'C9',
+          releaseManager: 'libraryReleaseManager',
+          releaseTagManager: 'stableDateReleaseTagManager',
+        });
+
+        expect(response.status).toEqual(204);
+        expect(await getReleaseConfig(projectFixture.id, 'gitlab')).toEqual({
+          createdBy: 'U1',
+          description: null,
+          hasReleasePipeline: true,
+          notificationChannelIds: ['C4'],
+          projectId: projectFixture.id,
+          projectPath: 'diaspora/diaspora-project-site',
+          provider: 'gitlab',
+          releaseChannelId: 'C9',
+          releaseManager: 'libraryReleaseManager',
+          releaseTagManager: 'stableDateReleaseTagManager',
+          updatedBy: 'U2',
+        });
+      });
+
+      it('announces the change in the old channels and in the new ones', async () => {
+        await submitChange({
+          description: 'The website',
+          hasReleasePipeline: false,
+          notificationChannelIds: 'C2, C4',
+          releaseChannelId: 'C9',
+        });
+        await waitFor(() => expect(postedMessages()).toHaveLength(5));
+
+        expect(postedMessages().map(({ channel }) => channel)).toEqual([
+          CHANNEL_ID,
+          'C2',
+          'C3',
+          'C9',
+          'C4',
+        ]);
+        expect(postedMessages()[0].text).toEqual(
+          ':homer: <@U2> changed the release configuration of project `diaspora/diaspora-project-site` (GitLab).\n' +
+            `• Release channel: <#${CHANNEL_ID}> → <#C9>\n` +
+            '• Notification channels added: <#C4>\n' +
+            '• Notification channels removed: <#C3> (they no longer receive the deployment messages of this project)',
+        );
+      });
+
+      it('names each other changed value in the announcement', async () => {
+        await submitChange({
+          description: 'New text',
+          hasReleasePipeline: true,
+          releaseChannelId: CHANNEL_ID,
+          releaseManager: 'libraryReleaseManager',
+          releaseTagManager: 'stableDateReleaseTagManager',
+        });
+        await waitFor(() => expect(postedMessages()).toHaveLength(3));
+
+        expect(postedMessages()[0].text).toEqual(
+          ':homer: <@U2> changed the release configuration of project `diaspora/diaspora-project-site` (GitLab).\n' +
+            '• Release manager: `defaultReleaseManager` → `libraryReleaseManager`\n' +
+            '• Release tag manager: `semanticReleaseTagManager` → `stableDateReleaseTagManager`\n' +
+            '• Release pipeline: no → yes\n' +
+            '• Description: The website → New text',
+        );
+      });
+
+      it('stores and announces nothing when no value changed', async () => {
+        const response = await submitChange({
+          description: 'The website',
+          hasReleasePipeline: false,
+          releaseChannelId: CHANNEL_ID,
+        });
+
+        expect(response.status).toEqual(204);
+        expect(
+          (await getReleaseConfig(projectFixture.id, 'gitlab'))?.updatedBy,
+        ).toEqual('U1');
+        expect(postedMessages()).toEqual([]);
+      });
+
+      it('stores and announces nothing when the notification channels are given in another order', async () => {
+        await submitChange({
+          description: 'The website',
+          hasReleasePipeline: false,
+          notificationChannelIds: 'C3, C2',
+          releaseChannelId: CHANNEL_ID,
+        });
+
+        expect(
+          await getReleaseConfig(projectFixture.id, 'gitlab'),
+        ).toMatchObject({
+          notificationChannelIds: ['C2', 'C3'],
+          updatedBy: 'U1',
+        });
+        expect(postedMessages()).toEqual([]);
+      });
+
+      it('stores and announces a description on one line', async () => {
+        await submitChange({
+          description: 'New text\n• Release channel: moved',
+          hasReleasePipeline: false,
+          releaseChannelId: CHANNEL_ID,
+        });
+        await waitFor(() => expect(postedMessages()).toHaveLength(3));
+
+        expect(
+          (await getReleaseConfig(projectFixture.id, 'gitlab'))?.description,
+        ).toEqual('New text • Release channel: moved');
+        expect(postedMessages()[0].text.split('\n')).toHaveLength(2);
+      });
+
+      it('announces a value that was removed as none', async () => {
+        await submitChange({
+          hasReleasePipeline: false,
+          releaseChannelId: CHANNEL_ID,
+        });
+        await waitFor(() => expect(postedMessages()).toHaveLength(3));
+
+        expect(postedMessages()[0].text).toEqual(
+          ':homer: <@U2> changed the release configuration of project `diaspora/diaspora-project-site` (GitLab).\n' +
+            '• Description: The website → none',
+        );
+      });
+
+      it('stores nothing when the project of the modal cannot be read', async () => {
+        const response = await submitForm(
+          { releaseChannelId: 'C9' },
+          { channelId: CHANNEL_ID, projectRef: 'not-a-project' },
+          CHANGE_SUFFIX,
+          'U2',
+        );
+
+        expect(response.status).toEqual(204);
+        expect(
+          (await getReleaseConfig(projectFixture.id, 'gitlab'))
+            ?.releaseChannelId,
+        ).toEqual(CHANNEL_ID);
+      });
+
+      it('logs the change with the old and the new values', async () => {
+        await submitChange({ releaseChannelId: 'C9' });
+
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'changed',
+            after: expect.objectContaining({ releaseChannelId: 'C9' }),
+            before: expect.objectContaining({ releaseChannelId: CHANNEL_ID }),
+            userId: 'U2',
+          }),
+          'Release configuration changed',
+        );
+      });
+
+      it('refuses a release manager that does not declare the provider', async () => {
+        const response = await submitChange({
+          releaseManager: 'githubReleaseManager',
+        });
+
+        expect(response.body.errors).toEqual({
+          [CHANGE_MANAGER_BLOCK]:
+            '`githubReleaseManager` does not support GitLab projects.',
+        });
+      });
+
+      it('keeps a release manager that does not declare the provider when the configuration already has it', async () => {
+        await updateReleaseConfig(projectFixture.id, 'gitlab', {
+          releaseManager: 'githubReleaseManager',
+        });
+
+        const response = await submitChange({
+          releaseChannelId: CHANNEL_ID,
+          releaseManager: 'githubReleaseManager',
+          notificationChannelIds: 'C4',
+        });
+
+        expect(response.status).toEqual(204);
+        expect(
+          (await getReleaseConfig(projectFixture.id, 'gitlab'))
+            ?.notificationChannelIds,
+        ).toEqual(['C4']);
+      });
+
+      it('refuses a release manager that is not installed even when the configuration already has it', async () => {
+        await updateReleaseConfig(projectFixture.id, 'gitlab', {
+          releaseManager: 'missingReleaseManager',
+        });
+
+        const response = await submitChange({
+          releaseManager: 'missingReleaseManager',
+        });
+
+        expect(response.body.errors).toEqual({
+          [CHANGE_MANAGER_BLOCK]:
+            'This release manager is not installed. Choose another one.',
+        });
+      });
+
+      it('shows that the configuration no longer exists when it was removed in the meantime', async () => {
+        await removeReleaseConfig(projectFixture.id, 'gitlab');
+
+        const response = await submitChange();
+
+        expect(response.body.response_action).toEqual('update');
+        expect(
+          textOf(response.body.view, 'release-config-notice-block'),
+        ).toEqual('This release configuration no longer exists.');
+      });
+
+      describe('while a release of the project is in progress', () => {
+        beforeEach(async () => {
+          await createRelease({
+            description: '',
+            failedDeployments: [],
+            projectId: projectFixture.id,
+            provider: 'gitlab',
+            slackAuthor: slackUserFixture,
+            startedDeployments: [],
+            state: 'created',
+            successfulDeployments: [],
+            tagName: 'stable-1',
+          });
+        });
+
+        it('refuses a change of release manager and names the release', async () => {
+          const response = await submitChange({
+            releaseChannelId: CHANNEL_ID,
+            releaseManager: 'libraryReleaseManager',
+          });
+
+          expect(response.body.errors).toEqual({
+            [CHANGE_MANAGER_BLOCK]:
+              'Release `stable-1` is in progress. End or cancel it before changing this.',
+          });
+        });
+
+        it('refuses a change of release channel and names the release', async () => {
+          const response = await submitChange({ releaseChannelId: 'C9' });
+
+          expect(response.body.errors).toEqual({
+            [CHANGE_RELEASE_CHANNEL_BLOCK]:
+              'Release `stable-1` is in progress. End or cancel it before changing this.',
+          });
+        });
+
+        it('allows a change of notification channels', async () => {
+          const response = await submitChange({
+            notificationChannelIds: 'C4',
+            releaseChannelId: CHANNEL_ID,
+          });
+
+          expect(response.status).toEqual(204);
+          expect(
+            (await getReleaseConfig(projectFixture.id, 'gitlab'))
+              ?.notificationChannelIds,
+          ).toEqual(['C4']);
+        });
+      });
     });
   });
 
