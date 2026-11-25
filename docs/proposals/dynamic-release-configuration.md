@@ -1079,6 +1079,10 @@ Changed after the first test in a real Slack workspace (2026-11-25):
 - The modal no longer has the line "To change a project of another channel:
   …". The help command gives the two forms of `/homer release config`.
 
+- On the form of a new configuration, the line under the release channel says
+  that the field is filled with the current channel. In the test, a project
+  was created with the wrong release channel because the prefill was silent.
+
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
 path with the search call that Homer uses.

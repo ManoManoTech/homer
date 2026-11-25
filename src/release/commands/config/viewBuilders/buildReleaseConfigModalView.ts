@@ -338,7 +338,12 @@ async function buildFormBlocks(
       label: { type: 'plain_text', text: 'Release channel id' },
       hint: {
         type: 'plain_text',
-        text: 'The channel where the project is released, for example C0123ABCD.',
+        // A new form starts with the channel of the command: said here, or a
+        // project is set up in the wrong channel without anyone noticing.
+        text:
+          projectId === undefined
+            ? 'Filled with the channel you are in. Change it if the project is released from another channel.'
+            : 'The channel where the project is released, for example C0123ABCD.',
       },
       element: {
         type: 'plain_text_input',

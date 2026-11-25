@@ -364,6 +364,17 @@ describe('release > configuration modal', () => {
       ).toEqual(CHANNEL_ID);
     });
 
+    it('says under the release channel that it is filled with the channel of the command', async () => {
+      const view = await clickNewConfiguration('gitlab', await openModal());
+      const block = inputBlocksOf(view).find(({ block_id }) =>
+        block_id?.startsWith('release-config-release-channel-block'),
+      );
+
+      expect(block?.hint?.text).toEqual(
+        'Filled with the channel you are in. Change it if the project is released from another channel.',
+      );
+    });
+
     it('offers only the release managers that declare GitLab for a GitLab project', async () => {
       const view = await clickNewConfiguration('gitlab', await openModal());
 
@@ -821,6 +832,16 @@ describe('release > configuration modal', () => {
           blockIdOf(newView),
         ]).size,
       ).toEqual(3);
+    });
+
+    it('does not say that the release channel is filled with the channel of the command', async () => {
+      const block = inputBlocksOf(await loadFromList()).find(({ block_id }) =>
+        block_id?.startsWith('release-config-release-channel-block'),
+      );
+
+      expect(block?.hint?.text).toEqual(
+        'The channel where the project is released, for example C0123ABCD.',
+      );
     });
 
     it('shows the provider and the project as text', async () => {
