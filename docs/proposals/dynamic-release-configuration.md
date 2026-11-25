@@ -1083,6 +1083,10 @@ Changed after the first test in a real Slack workspace (2026-11-25):
   that the field is filled with the current channel. In the test, a project
   was created with the wrong release channel because the prefill was silent.
 
+- GitLab did not find a project from its full path: its search needs
+  `search_namespaces=true` for that (GitLab 19.2). Homer now adds it when the
+  typed text has a `/`. This also applies to `/homer project add`.
+
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
 path with the search call that Homer uses.

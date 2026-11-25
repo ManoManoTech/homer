@@ -471,9 +471,10 @@ describe('release > configuration modal', () => {
     });
 
     it('stores a project given by its path', async () => {
-      mockGitlabCall('/projects?search=diaspora%2Fdiaspora-project-site', [
-        projectFixture,
-      ]);
+      mockGitlabCall(
+        '/projects?search=diaspora%2Fdiaspora-project-site&search_namespaces=true',
+        [projectFixture],
+      );
 
       await submitNewConfiguration({
         project: 'diaspora/diaspora-project-site',
@@ -483,14 +484,17 @@ describe('release > configuration modal', () => {
     });
 
     it('stores the project whose path is exactly the given one when several match', async () => {
-      mockGitlabCall('/projects?search=diaspora%2Fdiaspora-project-site', [
-        {
-          ...projectFixture,
-          id: 7,
-          path_with_namespace: 'diaspora/diaspora-project-site-fork',
-        },
-        projectFixture,
-      ]);
+      mockGitlabCall(
+        '/projects?search=diaspora%2Fdiaspora-project-site&search_namespaces=true',
+        [
+          {
+            ...projectFixture,
+            id: 7,
+            path_with_namespace: 'diaspora/diaspora-project-site-fork',
+          },
+          projectFixture,
+        ],
+      );
 
       await submitNewConfiguration({
         project: 'diaspora/diaspora-project-site',
@@ -918,9 +922,10 @@ describe('release > configuration modal', () => {
     });
 
     it('opens on the configuration of the project given by path in the command', async () => {
-      mockGitlabCall('/projects?search=diaspora%2Fdiaspora-project-site', [
-        projectFixture,
-      ]);
+      mockGitlabCall(
+        '/projects?search=diaspora%2Fdiaspora-project-site&search_namespaces=true',
+        [projectFixture],
+      );
 
       const view = await openModal(
         'release config gitlab diaspora/diaspora-project-site',

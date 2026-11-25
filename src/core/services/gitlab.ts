@@ -439,7 +439,13 @@ export async function searchProjects(search: string): Promise<GitlabProject[]> {
       `/projects?search=${encodeURIComponent(projectName || search)}`,
     );
   }
-  return callAPI(`/projects?search=${encodeURIComponent(search)}`);
+  // GitLab searches the project name and path only: it finds a full path,
+  // `group/project`, only when it is told to search the namespaces too.
+  return callAPI(
+    `/projects?search=${encodeURIComponent(search)}${
+      search.includes('/') ? '&search_namespaces=true' : ''
+    }`,
+  );
 }
 
 export async function updateReleaseName(
