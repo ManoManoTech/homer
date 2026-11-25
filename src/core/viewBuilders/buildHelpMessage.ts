@@ -14,6 +14,8 @@ Here are the available commands:
 - /homer review &lt;search&gt; - Share a merge request on a channel. Searches in title and description by default. Accepts merge request URLs and merge request IDs prefixed with "!".
 - /homer review list - List ongoing reviews shared in a channel.
 - /homer release - Create a release for configured Gitlab project in a channel.
+- /homer release config - Create, change or remove the release configuration of a project.
+- /homer release config &lt;gitlab|github&gt; &lt;project_id|project_path&gt; - Open the release configuration of one project, from any channel.
 
 Don't hesitate to join me on #${CONFIG.slack.supportChannel.name} to take a beer!`,
     blocks: [
@@ -31,6 +33,8 @@ Here are the available commands:
 •   \`/homer review &lt;search&gt;\` Share a merge request on a channel. Searches in title and description by default. Accepts merge request URLs and merge request IDs prefixed with "!".
 •   \`/homer review list\` List ongoing reviews shared in a channel.
 •   \`/homer release\` Create a release for configured Gitlab project in a channel.
+•   \`/homer release config\` Create, change or remove the release configuration of a project.
+•   \`/homer release config &lt;gitlab|github&gt; &lt;project_id|project_path&gt;\` Open the release configuration of one project, from any channel.
 
 Don't hesitate to join me on <#${CONFIG.slack.supportChannel.id}> to take a :beer:!`,
         },

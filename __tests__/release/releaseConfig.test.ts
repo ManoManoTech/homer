@@ -2,10 +2,8 @@ import type {
   ActionsBlock,
   Button,
   Checkboxes,
-  ContextBlock,
   InputBlock,
   ModalView,
-  MrkdwnElement,
   PlainTextInput,
   SectionBlock,
   StaticSelect,
@@ -261,6 +259,14 @@ async function sendBlockAction(
 
 function blockOf<Block>(view: ModalView, blockId: string): Block {
   return view.blocks.find(({ block_id }) => block_id === blockId) as Block;
+}
+
+/** The list of the configurations of the channel: its block id has a suffix. */
+function loadSelectOf(view: ModalView): StaticSelect | undefined {
+  const block = view.blocks.find(({ block_id }) =>
+    block_id?.startsWith('release-config-load-block'),
+  ) as ActionsBlock | undefined;
+  return block?.elements[0] as StaticSelect | undefined;
 }
 
 function textOf(view: ModalView, blockId: string): string | undefined {
@@ -711,7 +717,7 @@ describe('release > configuration modal', () => {
     it('is not shown in a channel that has no release configuration', async () => {
       const view = await openModal();
 
-      expect(blockOf(view, 'release-config-load-block')).toBeUndefined();
+      expect(loadSelectOf(view)).toBeUndefined();
     });
 
     it('holds the release configurations of the channel only', async () => {
@@ -734,28 +740,21 @@ describe('release > configuration modal', () => {
       );
 
       const view = await openModal();
-      const select = blockOf<ActionsBlock>(view, 'release-config-load-block')
-        .elements[0] as StaticSelect;
-
       expect(
-        (select.options ?? []).map(({ text, value }) => [text.text, value]),
+        (loadSelectOf(view)?.options ?? []).map(({ text, value }) => [
+          text.text,
+          value,
+        ]),
       ).toEqual([
         ['group/website (GitLab)', '1'],
         ['2 (GitHub)', 'github:2'],
       ]);
     });
 
-    it('explains how to open the configuration of a project of another channel', async () => {
+    it('does not repeat the command forms, which the help gives', async () => {
       const view = await openModal();
 
-      expect(
-        (
-          blockOf<ContextBlock>(view, 'release-config-help-block')
-            .elements[0] as MrkdwnElement
-        ).text,
-      ).toEqual(
-        'To change a project of another channel: `/homer release config <gitlab|github> <project id or path>`',
-      );
+      expect(blockOf(view, 'release-config-help-block')).toBeUndefined();
     });
   });
 
@@ -790,6 +789,38 @@ describe('release > configuration modal', () => {
         text: 'Change release config',
       });
       expect(view.submit).toEqual({ type: 'plain_text', text: 'Save' });
+    });
+
+    it('shows the loaded configuration as the choice of the list of the channel', async () => {
+      const view = await loadFromList();
+
+      expect(loadSelectOf(view)?.initial_option?.value).toEqual(
+        `${projectFixture.id}`,
+      );
+    });
+
+    it('shows no choice in the list of the channel on the form of a new configuration', async () => {
+      const view = await clickNewConfiguration('gitlab', await loadFromList());
+
+      expect(loadSelectOf(view)?.initial_option).toBeUndefined();
+    });
+
+    it('gives the list of the channel another block id on each form, so that Slack does not keep an earlier choice', async () => {
+      const firstView = await openModal();
+      const loadedView = await loadFromList();
+      const newView = await clickNewConfiguration('gitlab', firstView);
+      const blockIdOf = (view: ModalView) =>
+        view.blocks.find(({ block_id }) =>
+          block_id?.startsWith('release-config-load-block'),
+        )?.block_id;
+
+      expect(
+        new Set([
+          blockIdOf(firstView),
+          blockIdOf(loadedView),
+          blockIdOf(newView),
+        ]).size,
+      ).toEqual(3);
     });
 
     it('shows the provider and the project as text', async () => {
@@ -1346,6 +1377,17 @@ describe('release > configuration modal', () => {
           ).toEqual(['C4']);
         });
       });
+    });
+  });
+
+  describe('help command', () => {
+    it('gives the two forms of the release configuration command', async () => {
+      const response = await sendCommand('help');
+
+      expect(response.body.text).toContain(
+        '- /homer release config - Create, change or remove the release configuration of a project.\n' +
+          '- /homer release config &lt;gitlab|github&gt; &lt;project_id|project_path&gt; - Open the release configuration of one project, from any channel.',
+      );
     });
   });
 

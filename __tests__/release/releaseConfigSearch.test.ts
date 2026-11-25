@@ -83,8 +83,8 @@ describe('release > search of a release configuration', () => {
       const view = await openModal();
 
       expect(
-        view.blocks.find(
-          ({ block_id }) => block_id === 'release-config-search-block',
+        view.blocks.find(({ block_id }) =>
+          block_id?.startsWith('release-config-search-block'),
         ),
       ).toBeUndefined();
     });
@@ -93,8 +93,8 @@ describe('release > search of a release configuration', () => {
       setSearch(true);
 
       const view = await openModal();
-      const block = view.blocks.find(
-        ({ block_id }) => block_id === 'release-config-search-block',
+      const block = view.blocks.find(({ block_id }) =>
+        block_id?.startsWith('release-config-search-block'),
       ) as ActionsBlock;
 
       expect(block.elements).toEqual([
@@ -115,7 +115,7 @@ describe('release > search of a release configuration', () => {
       ) as ContextBlock;
 
       expect((block.elements[0] as MrkdwnElement).text).toEqual(
-        "No result at all? The Options Load URL may be missing in Homer's Slack application. Ask the operators, or use `/homer release config <gitlab|github> <project id or path>`.",
+        'Type 3 characters or more of a project path or id. If the search never finds anything, ask the team that runs Homer to check its Slack settings.',
       );
     });
   });
@@ -144,10 +144,22 @@ describe('release > search of a release configuration', () => {
       ]);
     });
 
-    it('holds the release configurations whose description contains the typed text', async () => {
+    it('holds the release configurations with no project path whose description contains the typed text', async () => {
       expect(optionsOf(await search('payment'))).toEqual([
         ['Payment API · github 2', 'github:2'],
       ]);
+    });
+
+    it('does not hold a release configuration for a text that is only in a description that the option does not show', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({
+          description: 'bdx-homer sample project',
+          projectId: 4,
+          projectPath: 'me/bordeaux-io',
+        }),
+      );
+
+      expect(optionsOf(await search('homer'))).toEqual([]);
     });
 
     it('holds the release configurations whose project id contains the typed text', async () => {

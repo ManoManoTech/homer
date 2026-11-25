@@ -10,9 +10,11 @@ import {
 const SLACK_MAX_OPTIONS = 100;
 
 /**
- * The release configurations whose project path, description or project id
- * contains the typed text. The rows are filtered in memory: an installation
- * has a few hundred of them at most.
+ * The release configurations whose option contains the typed text: the path
+ * of the project (its description when it has no path), its provider or its
+ * id. Only what the option shows is searched, so that a user sees why an
+ * option is there. The rows are filtered in memory: an installation has a few
+ * hundred of them at most.
  */
 export async function searchReleaseConfigOptions(
   query: string,
@@ -23,27 +25,28 @@ export async function searchReleaseConfigOptions(
   const text = String(query ?? '').toLowerCase();
 
   return (await getReleaseConfigs())
-    .filter(({ description, projectId, projectPath }) =>
-      [projectPath, description, String(projectId)].some((value) =>
-        value?.toLowerCase().includes(text),
-      ),
-    )
     .map(({ description, projectId, projectPath, provider }) => {
+      const name = projectPath || description || 'project';
       const suffix = ` · ${provider} ${projectId}`;
 
       return {
-        text: {
-          type: 'plain_text' as const,
-          // The provider and the id tell two projects of the same name apart,
-          // so the name is what gets cut.
-          text: `${truncateProjectPath(
-            projectPath || description || 'project',
-            SLACK_OPTION_TEXT_MAX_LENGTH - suffix.length,
-          )}${suffix}`,
+        isMatch: `${name}${suffix}`.toLowerCase().includes(text),
+        option: {
+          text: {
+            type: 'plain_text' as const,
+            // The provider and the id tell two projects of the same name
+            // apart, so the name is what gets cut.
+            text: `${truncateProjectPath(
+              name,
+              SLACK_OPTION_TEXT_MAX_LENGTH - suffix.length,
+            )}${suffix}`,
+          },
+          value: formatProjectRef({ projectId, provider }),
         },
-        value: formatProjectRef({ projectId, provider }),
       };
     })
+    .filter(({ isMatch }) => isMatch)
+    .map(({ option }) => option)
     .sort((a, b) => a.text.text.localeCompare(b.text.text))
     .slice(0, SLACK_MAX_OPTIONS);
 }

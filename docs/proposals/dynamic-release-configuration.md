@@ -1065,6 +1065,20 @@ the code. Each has a default.
 | Checks on submit                                 | The table of section 3.2.                                            | The same, plus: a release tag manager that does not exist is refused.                                                                                                                                                   |
 | A channel with a usable project and a broken one | The release command names the release manager that is not installed. | The release command names it only when no project of the channel is usable. Otherwise the broken project is left out of the list and logged.                                                                            |
 
+Changed after the first test in a real Slack workspace (2026-11-25):
+
+- The search looks only in what an option shows: the project path (the
+  description when there is no path), the provider and the id. A match on a
+  description that the option did not show looked like a wrong result.
+- The two selects at the top of the modal have a block id that names the state
+  of the modal. Slack kept the earlier choice of the list of the channel next
+  to the form of a new configuration.
+- The line under the search no longer names the Options Load URL. It says what
+  to type, and to ask the team that runs Homer when the search never answers.
+
+- The modal no longer has the line "To change a project of another channel:
+  …". The help command gives the two forms of `/homer release config`.
+
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
 path with the search call that Homer uses.

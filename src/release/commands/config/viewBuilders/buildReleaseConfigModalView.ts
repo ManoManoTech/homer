@@ -58,7 +58,7 @@ export async function buildReleaseConfigModalView(
     callback_id: RELEASE_CONFIG_MODAL_CALLBACK_ID,
     private_metadata: JSON.stringify({ channelId }),
     title: { type: 'plain_text', text: 'Release configuration' },
-    blocks: await buildTopBlocks(channelId),
+    blocks: await buildTopBlocks(channelId, getStateSuffix(state, notice)),
   };
   const showNotice = (text: string) => {
     view.blocks.push(
@@ -124,18 +124,57 @@ function getNoReleaseManagerNotice(provider: ProviderType): string {
   return `No installed release manager supports ${PROVIDER_LABELS[provider]} projects, so Homer cannot release one.`;
 }
 
-async function buildTopBlocks(channelId: string): Promise<KnownBlock[]> {
-  const channelReleaseConfigs = await getReleaseConfigsByChannelId(channelId);
+/**
+ * Names the state of the modal in the block ids of its two selects. Slack
+ * keeps the choice of a select whose block id is the same in the updated
+ * view: without the suffix, the list would still show a configuration next to
+ * the form of a new one.
+ */
+function getStateSuffix(
+  { newConfigurationProvider, projectRef }: ReleaseConfigModalState,
+  notice: string | undefined,
+): string {
+  if (notice !== undefined) {
+    return 'first';
+  }
+  if (projectRef !== undefined) {
+    return `change-${projectRef}`;
+  }
+  return newConfigurationProvider === undefined
+    ? 'first'
+    : `new-${newConfigurationProvider}`;
+}
+
+async function buildTopBlocks(
+  channelId: string,
+  stateSuffix: string,
+): Promise<KnownBlock[]> {
+  const channelOptions = (await getReleaseConfigsByChannelId(channelId))
+    // Slack refuses more than 100 options.
+    .slice(0, 100)
+    .map(({ projectId, projectPath, provider }) => ({
+      text: {
+        type: 'plain_text' as const,
+        text: `${projectPath ?? projectId} (${PROVIDER_LABELS[provider]})`.slice(
+          -75,
+        ),
+      },
+      value: formatProjectRef({ projectId, provider }),
+    }));
+  // The configuration that the form changes, when it is one of the channel.
+  const loadedOption = channelOptions.find(
+    ({ value }) => `change-${value}` === stateSuffix,
+  );
   const providers: ProviderType[] = isGithubConfigured()
     ? ['gitlab', 'github']
     : ['gitlab'];
 
   return [
-    ...(channelReleaseConfigs.length > 0
+    ...(channelOptions.length > 0
       ? [
           {
             type: 'actions',
-            block_id: 'release-config-load-block',
+            block_id: `release-config-load-block-${stateSuffix}`,
             elements: [
               {
                 type: 'static_select',
@@ -144,18 +183,8 @@ async function buildTopBlocks(channelId: string): Promise<KnownBlock[]> {
                   type: 'plain_text',
                   text: 'Configurations of this channel',
                 },
-                // Slack refuses more than 100 options.
-                options: channelReleaseConfigs
-                  .slice(0, 100)
-                  .map(({ projectId, projectPath, provider }) => ({
-                    text: {
-                      type: 'plain_text',
-                      text: `${projectPath ?? projectId} (${PROVIDER_LABELS[provider]})`.slice(
-                        -75,
-                      ),
-                    },
-                    value: formatProjectRef({ projectId, provider }),
-                  })),
+                options: channelOptions,
+                ...(loadedOption && { initial_option: loadedOption }),
               },
             ],
           } satisfies KnownBlock,
@@ -165,7 +194,7 @@ async function buildTopBlocks(channelId: string): Promise<KnownBlock[]> {
       ? [
           {
             type: 'actions',
-            block_id: 'release-config-search-block',
+            block_id: `release-config-search-block-${stateSuffix}`,
             elements: [
               {
                 type: 'external_select',
@@ -178,13 +207,15 @@ async function buildTopBlocks(channelId: string): Promise<KnownBlock[]> {
             ],
           } satisfies KnownBlock,
           {
-            // Homer cannot see whether Slack is set up to send the searches.
+            // Homer cannot see whether Slack is set up to send it the
+            // searches, so the last sentence covers a search that is on but
+            // never answers.
             type: 'context',
             block_id: 'release-config-search-hint-block',
             elements: [
               {
                 type: 'mrkdwn',
-                text: "No result at all? The Options Load URL may be missing in Homer's Slack application. Ask the operators, or use `/homer release config <gitlab|github> <project id or path>`.",
+                text: 'Type 3 characters or more of a project path or id. If the search never finds anything, ask the team that runs Homer to check its Slack settings.',
               },
             ],
           } satisfies KnownBlock,
@@ -202,16 +233,6 @@ async function buildTopBlocks(channelId: string): Promise<KnownBlock[]> {
         },
         value: provider,
       })),
-    },
-    {
-      type: 'context',
-      block_id: 'release-config-help-block',
-      elements: [
-        {
-          type: 'mrkdwn',
-          text: 'To change a project of another channel: `/homer release config <gitlab|github> <project id or path>`',
-        },
-      ],
     },
   ];
 }
