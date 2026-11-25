@@ -5,6 +5,7 @@ import {
 } from '@/core/services/data';
 import { logger } from '@/core/services/logger';
 import { loadUserIdentityResolvers } from '@/core/services/userIdentity';
+import { fillReleaseConfigProjectPaths } from '@/release/commands/config/utils/fillReleaseConfigProjectPaths';
 import { waitForNonReadyReleases } from '@/release/commands/create/utils/waitForNonReadyReleases';
 import { importReleaseConfigs } from '@/release/utils/importReleaseConfigs';
 import projectsConfig from '@root/config/homer/projects.json';
@@ -47,7 +48,14 @@ export async function start(): Promise<() => Promise<void>> {
         );
         return;
       }
+      if (!CONFIG.releaseConfigSearch) {
+        logger.info(
+          'The search of release configurations is off. To turn it on, set the Options Load URL of the Slack application to the URL of its interactivity requests, then set RELEASE_CONFIG_SEARCH=true.',
+        );
+      }
       logger.info(`Homer started on port ${PORT}.`);
+      // Promise ignored on purpose: a path is a label, the start does not wait.
+      fillReleaseConfigProjectPaths().catch((error) => logger.error(error));
       waitForNonReadyReleases(); // Promise ignored on purpose
       resolve(async () => {
         await new Promise<void>((r) => {

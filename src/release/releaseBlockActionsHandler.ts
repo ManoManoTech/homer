@@ -47,6 +47,7 @@ export async function releaseBlockActionsHandler(
         case 'release-button-cancel-action':
           return cancelReleaseButtonHandler(payload, action as ButtonAction);
 
+        case 'release-config-search-action':
         case 'release-config-load-action':
           return showLoadedReleaseConfigForm(
             payload,

@@ -49,4 +49,7 @@ export const CONFIG = {
     'emailDomainConvention',
   ),
   requestBodySizeLimit: getEnvVariable('REQUEST_BODY_SIZE_LIMIT', '5mb'),
+  // Off by default: the search needs the Options Load URL of the Slack
+  // application, and Homer cannot see whether it is set.
+  releaseConfigSearch: getEnvVariable('RELEASE_CONFIG_SEARCH', '') === 'true',
 } as const;

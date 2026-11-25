@@ -1,4 +1,5 @@
 import type { KnownBlock, ModalView, PlainTextOption } from '@slack/web-api';
+import { CONFIG } from '@/config';
 import ReleasePluginManager from '@/core/pluginManager/ReleasePluginManager';
 import {
   getReleaseConfig,
@@ -155,6 +156,35 @@ async function buildTopBlocks(channelId: string): Promise<KnownBlock[]> {
                     },
                     value: formatProjectRef({ projectId, provider }),
                   })),
+              },
+            ],
+          } satisfies KnownBlock,
+        ]
+      : []),
+    ...(CONFIG.releaseConfigSearch
+      ? [
+          {
+            type: 'actions',
+            block_id: 'release-config-search-block',
+            elements: [
+              {
+                type: 'external_select',
+                action_id: 'release-config-search-action',
+                placeholder: {
+                  type: 'plain_text',
+                  text: 'Find a configuration',
+                },
+              },
+            ],
+          } satisfies KnownBlock,
+          {
+            // Homer cannot see whether Slack is set up to send the searches.
+            type: 'context',
+            block_id: 'release-config-search-hint-block',
+            elements: [
+              {
+                type: 'mrkdwn',
+                text: "No result at all? The Options Load URL may be missing in Homer's Slack application. Ask the operators, or use `/homer release config <gitlab|github> <project id or path>`.",
               },
             ],
           } satisfies KnownBlock,
