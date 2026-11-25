@@ -1,7 +1,8 @@
 # Proposal: dynamic release configuration
 
-Status: design agreed with the maintainer on 2026-11-19. Not implemented. No
-code is changed by this document.
+Status: design agreed with the maintainer on 2026-11-19. Implemented on
+2026-11-25, with the differences listed in section 7. The other sections are
+the design as it was agreed, and are not rewritten.
 
 **Goal.** Let teams add and change the release configuration of their project
 without a maintainer editing `config/homer/projects.json` and redeploying Homer.
@@ -1046,3 +1047,24 @@ the code. Each has a default.
 - **A generic "settings" abstraction.** One table and a few handlers under
   `src/release/`. If other per-project settings arrive as a second table with
   a second modal, that is the moment to look for what they share.
+
+---
+
+## 7. Differences between this design and the implementation
+
+| Subject                                          | Design                                                               | Implementation                                                                                                                                                                                                          |
+| ------------------------------------------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start of a new configuration (section 3.2)       | One "New configuration" button, then a provider select in the form.  | One button for each provider: "New GitLab configuration", "New GitHub configuration". The form shows the provider as text. Slack cannot filter the release managers by another field of the form without a view update. |
+| Modal titles                                     | "New release configuration", "Change release configuration".         | "New release config", "Change release config". A Slack modal title holds 24 characters at most.                                                                                                                         |
+| Step 7 of the plan                               | One commit.                                                          | Two commits: the modal and its form, then the submit.                                                                                                                                                                   |
+| Two saves at the same time (section 3.6)         | An advisory lock keyed on the project.                               | No lock: the last save wins (point 9 of section 5). Two creations of one project at the same time: the unique index refuses the second, and its user gets a generic Slack error.                                        |
+| List of installed release managers (point 7)     | Loaded one time at start.                                            | Read from the plugin directory when a release manager is not loaded yet. A loaded release manager stays in memory.                                                                                                      |
+| Fill of the project paths                        | A background task after the import.                                  | The task runs at each start, for the configurations that have no path.                                                                                                                                                  |
+| A save that changes nothing                      | Not specified.                                                       | Nothing is written and nothing is announced. Notification channels in another order are not a change.                                                                                                                   |
+| Description                                      | Free text.                                                           | Stored on one line, so that it cannot imitate the lines of an announcement.                                                                                                                                             |
+| Checks on submit                                 | The table of section 3.2.                                            | The same, plus: a release tag manager that does not exist is refused.                                                                                                                                                   |
+| A channel with a usable project and a broken one | The release command names the release manager that is not installed. | The release command names it only when no project of the channel is usable. Otherwise the broken project is left out of the list and logged.                                                                            |
+
+Not proven in a real Slack workspace when this section was written: the four
+behaviours of section 3.2, and whether GitLab finds a project from its full
+path with the search call that Homer uses.

@@ -43,6 +43,43 @@ until you are sure that you stay on this version.
 
 **Later.** The import and the file are removed in the next major version.
 
+## New: the release configuration is changed from Slack
+
+`/homer release config` opens a modal that creates, changes and removes the
+release configuration of a project. See
+[Configure releases](README.md#7-configure-releases).
+
+- No change is needed in the Slack app: it is one more word after
+  `/homer release`.
+- **Any Slack user can use it.** Before this version, a change needed a change
+  of the file and a new deployment. Homer posts each change in the channels of
+  the project, and writes a log line with the old and the new values.
+
+## Action required for custom release managers: declare the providers
+
+The modal offers a release manager only for the providers that it declares.
+Add `providers` to each of your release managers:
+
+```js
+exports.default = {
+  getReleaseStateUpdate,
+  isReadyToRelease,
+  providers: ['gitlab'],
+};
+```
+
+A release manager that declares none still loads. The projects that use it are
+released as before, and the modal can still save their configuration. But the
+modal does not offer it for a new configuration, or for a project that does
+not use it yet. See [PLUGIN_RELEASE.md](docs/PLUGIN_RELEASE.md).
+
+## Optional: the search of release configurations
+
+The modal can have a search field, for installations with many projects. It is
+off by default. To turn it on, set the `Options Load URL` of the Slack app,
+then set `RELEASE_CONFIG_SEARCH=true`. See
+[Configure releases](README.md#7-configure-releases).
+
 # Upgrade to 2.x.x
 
 ## Database
