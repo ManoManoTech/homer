@@ -5,6 +5,7 @@ import {
   getReleaseConfigsByChannelId,
 } from '@/core/services/data';
 import { isGithubConfigured } from '@/core/services/github';
+import { escapeText } from '@/core/services/slack';
 import type { DataReleaseConfig } from '@/core/typings/Data';
 import type { ProviderType } from '@/core/typings/Provider';
 import { formatProjectRef, parseProjectRef } from '@/core/utils/projectRef';
@@ -334,6 +335,37 @@ async function buildFormBlocks(
         ...(description && { initial_value: description }),
       },
     },
+    ...(projectId === undefined
+      ? []
+      : [
+          {
+            type: 'actions',
+            block_id: 'release-config-remove-block',
+            elements: [
+              {
+                type: 'button',
+                action_id: 'release-config-remove-action',
+                style: 'danger',
+                text: {
+                  type: 'plain_text',
+                  text: 'Remove this configuration',
+                },
+                value: formatProjectRef({ projectId, provider }),
+                confirm: {
+                  title: { type: 'plain_text', text: 'Are you sure?' },
+                  text: {
+                    type: 'mrkdwn',
+                    text: `Homer will no longer release \`${escapeText(
+                      projectPath ?? String(projectId),
+                    )}\`, and its channels will no longer receive its deployment messages.`,
+                  },
+                  confirm: { type: 'plain_text', text: 'Yes, remove' },
+                  deny: { type: 'plain_text', text: 'No' },
+                },
+              },
+            ],
+          } satisfies KnownBlock,
+        ]),
   ];
 }
 

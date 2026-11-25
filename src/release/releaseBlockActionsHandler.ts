@@ -7,6 +7,7 @@ import { cancelReleaseButtonHandler } from '@/release/commands/cancel/cancelRele
 import { displayReleaseChangelog } from '@/release/commands/changelog/displayReleaseChangelog';
 import { endReleaseButtonHandler } from '@/release/commands/end/endReleaseButtonHandler';
 import { selectReleaseToCancel } from './commands/cancel/selectReleaseToCancel';
+import { removeReleaseConfigFromModal } from './commands/config/removeReleaseConfigFromModal';
 import {
   showLoadedReleaseConfigForm,
   showNewReleaseConfigForm,
@@ -51,6 +52,9 @@ export async function releaseBlockActionsHandler(
             payload,
             action as StaticSelectAction,
           );
+
+        case 'release-config-remove-action':
+          return removeReleaseConfigFromModal(payload, action as ButtonAction);
 
         case 'release-config-new-gitlab-action':
           return showNewReleaseConfigForm(payload, 'gitlab');

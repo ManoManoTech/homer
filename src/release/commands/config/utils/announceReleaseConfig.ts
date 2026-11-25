@@ -96,6 +96,21 @@ export async function announceReleaseConfigChange(
   );
 }
 
+export async function announceReleaseConfigRemoval(
+  releaseConfig: DataReleaseConfig,
+  userId: string,
+): Promise<void> {
+  await announce(
+    userId,
+    releaseConfig,
+    [releaseConfig.releaseChannelId, ...releaseConfig.notificationChannelIds],
+    [
+      `:homer: <@${userId}> removed the release configuration of project ${getProjectLabel(releaseConfig)}. Homer no longer releases this project, and its channels no longer receive its deployment messages.`,
+    ],
+    'removed',
+  );
+}
+
 function getProjectLabel({
   projectId,
   projectPath,
@@ -113,6 +128,7 @@ async function announce(
   releaseConfig: DataReleaseConfig,
   channelIds: string[],
   lines: string[],
+  outcome = 'saved',
 ): Promise<void> {
   const text = lines.join('\n');
   const unreachedChannelIds = (
@@ -141,7 +157,7 @@ async function announce(
       channel: userId,
       text: `The release configuration of project \`${escapeText(
         releaseConfig.projectPath ?? String(releaseConfig.projectId),
-      )}\` is saved, but Homer could not post in ${mentionChannels(
+      )}\` is ${outcome}, but Homer could not post in ${mentionChannels(
         unreachedChannelIds,
       )}. Check that the id is right and that Homer is a member of the channel.`,
     });

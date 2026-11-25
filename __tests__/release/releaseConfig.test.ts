@@ -239,6 +239,7 @@ async function sendBlockAction(
     payload: JSON.stringify({
       type: 'block_actions',
       actions: [action],
+      user: { id: 'U3' },
       view: { ...view, id: 'viewId', state: { values: {} } },
     }),
   };
@@ -945,6 +946,138 @@ describe('release > configuration modal', () => {
         'defaultReleaseManager',
         'libraryReleaseManager',
       ]);
+    });
+
+    describe('and removed', () => {
+      beforeEach(() => {
+        (slackBotWebClient.chat.postMessage as jest.Mock).mockResolvedValue({
+          ok: true,
+        });
+      });
+
+      async function clickRemove(): Promise<ModalView> {
+        return sendBlockAction(
+          {
+            action_id: 'release-config-remove-action',
+            value: `${projectFixture.id}`,
+          },
+          await loadFromList(),
+        );
+      }
+
+      it('offers a remove button that asks for a confirmation', async () => {
+        const [button] = blockOf<ActionsBlock>(
+          await loadFromList(),
+          'release-config-remove-block',
+        ).elements as Button[];
+
+        expect(button).toMatchObject({
+          action_id: 'release-config-remove-action',
+          style: 'danger',
+          text: { type: 'plain_text', text: 'Remove this configuration' },
+          value: `${projectFixture.id}`,
+        });
+        expect(button.confirm?.text).toEqual({
+          type: 'mrkdwn',
+          text: 'Homer will no longer release `diaspora/diaspora-project-site`, and its channels will no longer receive its deployment messages.',
+        });
+      });
+
+      it('does not offer a remove button on the form of a new configuration', async () => {
+        const view = await clickNewConfiguration('gitlab', await openModal());
+
+        expect(blockOf(view, 'release-config-remove-block')).toBeUndefined();
+      });
+
+      it('removes the release configuration', async () => {
+        await clickRemove();
+
+        expect(
+          await getReleaseConfig(projectFixture.id, 'gitlab'),
+        ).toBeUndefined();
+      });
+
+      it('shows that the configuration is removed, with no form', async () => {
+        const view = await clickRemove();
+
+        expect(textOf(view, 'release-config-notice-block')).toEqual(
+          'The release configuration of `diaspora/diaspora-project-site` is removed.',
+        );
+        expect(view.submit).toBeUndefined();
+        expect(inputBlocksOf(view)).toEqual([]);
+      });
+
+      it('announces the removal in the release channel and in each notification channel', async () => {
+        await clickRemove();
+        await waitFor(() => expect(postedMessages()).toHaveLength(3));
+
+        expect(postedMessages().map(({ channel }) => channel)).toEqual([
+          CHANNEL_ID,
+          'C2',
+          'C3',
+        ]);
+        expect(postedMessages()[0].text).toEqual(
+          ':homer: <@U3> removed the release configuration of project `diaspora/diaspora-project-site` (GitLab). Homer no longer releases this project, and its channels no longer receive its deployment messages.',
+        );
+      });
+
+      it('logs the removal with the removed values', async () => {
+        await clickRemove();
+
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'removed',
+            before: expect.objectContaining({
+              projectId: projectFixture.id,
+              releaseChannelId: CHANNEL_ID,
+            }),
+            userId: 'U3',
+          }),
+          'Release configuration removed',
+        );
+      });
+
+      it('refuses the removal while a release of the project is in progress and names the release', async () => {
+        await createRelease({
+          description: '',
+          failedDeployments: [],
+          projectId: projectFixture.id,
+          provider: 'gitlab',
+          slackAuthor: slackUserFixture,
+          startedDeployments: [],
+          state: 'created',
+          tagName: 'stable-1',
+          successfulDeployments: [],
+        });
+
+        const view = await clickRemove();
+
+        expect(textOf(view, 'release-config-notice-block')).toEqual(
+          'Release `stable-1` is in progress. End or cancel it before removing this configuration.',
+        );
+        expect(
+          await getReleaseConfig(projectFixture.id, 'gitlab'),
+        ).toBeDefined();
+        expect(postedMessages()).toEqual([]);
+      });
+
+      it('says that the configuration no longer exists when it was removed in the meantime', async () => {
+        const loadedView = await loadFromList();
+        await removeReleaseConfig(projectFixture.id, 'gitlab');
+
+        const view = await sendBlockAction(
+          {
+            action_id: 'release-config-remove-action',
+            value: `${projectFixture.id}`,
+          },
+          loadedView,
+        );
+
+        expect(textOf(view, 'release-config-notice-block')).toEqual(
+          'This release configuration no longer exists.',
+        );
+        expect(postedMessages()).toEqual([]);
+      });
     });
 
     describe('and submitted', () => {
