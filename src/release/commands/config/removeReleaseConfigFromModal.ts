@@ -4,11 +4,12 @@ import {
   removeReleaseConfig,
 } from '@/core/services/data';
 import { logger } from '@/core/services/logger';
-import { escapeText, slackBotWebClient } from '@/core/services/slack';
+import { slackBotWebClient } from '@/core/services/slack';
 import type { BlockActionsPayload } from '@/core/typings/BlockActionPayload';
 import type { ButtonAction } from '@/core/typings/ButtonAction';
 import { parseProjectRef } from '@/core/utils/projectRef';
 import { announceReleaseConfigRemoval } from './utils/announceReleaseConfig';
+import { getProjectName } from './utils/providerLabels';
 import {
   buildReleaseConfigModalView,
   parseReleaseConfigModalState,
@@ -46,9 +47,7 @@ export async function removeReleaseConfigFromModal(
     'Release configuration removed',
   );
   await showNotice(
-    `The release configuration of \`${escapeText(
-      releaseConfig.projectPath ?? String(projectId),
-    )}\` is removed.`,
+    `The release configuration of \`${getProjectName(releaseConfig)}\` is removed.`,
   );
   await announceReleaseConfigRemoval(releaseConfig, user.id);
 }

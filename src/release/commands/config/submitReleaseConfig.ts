@@ -7,19 +7,21 @@ import {
   getReleaseConfig,
   updateReleaseConfig,
 } from '@/core/services/data';
-import { isGithubConfigured } from '@/core/services/github';
 import { logger } from '@/core/services/logger';
 import type { DataReleaseConfig } from '@/core/typings/Data';
 import type { ModalViewSubmissionPayload } from '@/core/typings/ModalViewSubmissionPayload';
 import type { ProviderType } from '@/core/typings/Provider';
 import type { ProjectRef } from '@/core/utils/projectRef';
-import { formatProjectRef, parseProjectRef } from '@/core/utils/projectRef';
+import { parseProjectRef } from '@/core/utils/projectRef';
 import {
   announceReleaseConfigChange,
   announceReleaseConfigCreation,
 } from './utils/announceReleaseConfig';
 import { findProject } from './utils/findProject';
-import { PROVIDER_LABELS } from './utils/providerLabels';
+import {
+  listAvailableProviders,
+  PROVIDER_LABELS,
+} from './utils/providerLabels';
 import type { ReleaseConfigModalState } from './viewBuilders/buildReleaseConfigModalView';
 import {
   buildReleaseConfigModalView,
@@ -73,14 +75,15 @@ export async function submitReleaseConfig(
       // Handled below: not a project reference.
     }
     if (project !== undefined) {
-      return submitChange(res, payload, channelId, project);
+      return submitChange(res, payload, channelId, projectRef, project);
     }
   }
-  if (
-    provider === 'gitlab' ||
-    (provider === 'github' && isGithubConfigured())
-  ) {
-    return submitCreation(res, payload, provider);
+  const availableProvider = listAvailableProviders().find(
+    (candidate) => candidate === provider,
+  );
+
+  if (availableProvider !== undefined) {
+    return submitCreation(res, payload, availableProvider);
   }
   res.sendStatus(HTTP_STATUS_NO_CONTENT);
   logger.error(
@@ -136,6 +139,7 @@ async function submitChange(
   res: Response,
   { user, view }: ModalViewSubmissionPayload,
   channelId: string,
+  projectRef: string,
   { projectId, provider }: ProjectRef,
 ): Promise<void> {
   const before = await getReleaseConfig(projectId, provider);
@@ -143,10 +147,7 @@ async function submitChange(
   if (before === undefined) {
     res.json({
       response_action: 'update',
-      view: await buildReleaseConfigModalView({
-        channelId,
-        projectRef: formatProjectRef({ projectId, provider }),
-      }),
+      view: await buildReleaseConfigModalView({ channelId, projectRef }),
     });
     return;
   }

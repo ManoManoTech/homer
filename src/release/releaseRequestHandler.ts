@@ -1,6 +1,5 @@
 import type { Response } from 'express';
 import { getReleaseConfigsByChannelId } from '@/core/services/data';
-import { escapeText } from '@/core/services/slack';
 import type {
   SlackExpressRequest,
   SlackSlashCommandResponse,
@@ -8,6 +7,7 @@ import type {
 import { endReleaseRequestHandler } from '@/release/commands/end/endReleaseRequestHandler';
 import { cancelReleaseRequestHandler } from './commands/cancel/cancelReleaseRequestHandler';
 import { configReleaseRequestHandler } from './commands/config/configReleaseRequestHandler';
+import { getProjectName } from './commands/config/utils/providerLabels';
 import { createReleaseRequestHandler } from './commands/create/createReleaseRequestHandler';
 import ConfigHelper from './utils/ConfigHelper';
 
@@ -33,9 +33,8 @@ export async function releaseRequestHandler(
     res.send(
       unusableReleaseConfig === undefined
         ? 'The release command cannot be used in this channel because no project is released from it. Set one up with `/homer release config` :homer-donut:'
-        : `The release manager \`${unusableReleaseConfig.releaseManager}\` of project \`${escapeText(
-            unusableReleaseConfig.projectPath ??
-              String(unusableReleaseConfig.projectId),
+        : `The release manager \`${unusableReleaseConfig.releaseManager}\` of project \`${getProjectName(
+            unusableReleaseConfig,
           )}\` is not installed. Change it with \`/homer release config\` :homer-stressed:`,
     );
     return;

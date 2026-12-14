@@ -1,7 +1,7 @@
 import { logger } from '@/core/services/logger';
 import { escapeText, slackBotWebClient } from '@/core/services/slack';
 import type { DataReleaseConfig } from '@/core/typings/Data';
-import { PROVIDER_LABELS } from './providerLabels';
+import { getProjectName, PROVIDER_LABELS } from './providerLabels';
 
 /**
  * Tells every channel of the configuration that it exists: with no
@@ -111,12 +111,8 @@ export async function announceReleaseConfigRemoval(
   );
 }
 
-function getProjectLabel({
-  projectId,
-  projectPath,
-  provider,
-}: DataReleaseConfig): string {
-  return `\`${escapeText(projectPath ?? String(projectId))}\` (${PROVIDER_LABELS[provider]})`;
+function getProjectLabel(releaseConfig: DataReleaseConfig): string {
+  return `\`${getProjectName(releaseConfig)}\` (${PROVIDER_LABELS[releaseConfig.provider]})`;
 }
 
 function mentionChannels(channelIds: string[]): string {
@@ -155,8 +151,8 @@ async function announce(
   try {
     await slackBotWebClient.chat.postMessage({
       channel: userId,
-      text: `The release configuration of project \`${escapeText(
-        releaseConfig.projectPath ?? String(releaseConfig.projectId),
+      text: `The release configuration of project \`${getProjectName(
+        releaseConfig,
       )}\` is ${outcome}, but Homer could not post in ${mentionChannels(
         unreachedChannelIds,
       )}. Check that the id is right and that Homer is a member of the channel.`,

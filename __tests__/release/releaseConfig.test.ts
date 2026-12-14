@@ -43,11 +43,12 @@ async function sendCommand(text: string) {
     .send(body);
 }
 
-async function openModal(text = 'release config'): Promise<ModalView> {
+/** Runs `send`, then gives the view of the modal update that it causes. */
+async function viewUpdatedBy(send: () => Promise<unknown>): Promise<ModalView> {
   const updateCount = (slackBotWebClient.views.update as jest.Mock).mock.calls
     .length;
 
-  await sendCommand(text);
+  await send();
   await waitFor(() => {
     expect(
       (slackBotWebClient.views.update as jest.Mock).mock.calls.length,
@@ -56,33 +57,39 @@ async function openModal(text = 'release config'): Promise<ModalView> {
   return lastUpdatedView();
 }
 
-async function clickNewConfiguration(
-  provider: 'gitlab' | 'github',
+async function openModal(text = 'release config'): Promise<ModalView> {
+  return viewUpdatedBy(() => sendCommand(text));
+}
+
+async function sendBlockAction(
+  action: Record<string, unknown>,
   view: ModalView,
 ): Promise<ModalView> {
   const body = {
     payload: JSON.stringify({
       type: 'block_actions',
-      actions: [
-        { action_id: `release-config-new-${provider}-action`, value: provider },
-      ],
+      actions: [action],
+      user: { id: 'U3' },
       view: { ...view, id: 'viewId', state: { values: {} } },
     }),
   };
-  const updateCount = (slackBotWebClient.views.update as jest.Mock).mock.calls
-    .length;
 
-  await request(app)
-    .post('/api/v1/homer/interactive')
-    .set(getSlackHeaders(body))
-    .send(body);
-  await waitFor(() => {
-    expect(
-      (slackBotWebClient.views.update as jest.Mock).mock.calls.length,
-    ).toBeGreaterThan(updateCount);
-  });
+  return viewUpdatedBy(() =>
+    request(app)
+      .post('/api/v1/homer/interactive')
+      .set(getSlackHeaders(body))
+      .send(body),
+  );
+}
 
-  return lastUpdatedView();
+async function clickNewConfiguration(
+  provider: 'gitlab' | 'github',
+  view: ModalView,
+): Promise<ModalView> {
+  return sendBlockAction(
+    { action_id: `release-config-new-${provider}-action`, value: provider },
+    view,
+  );
 }
 
 function newConfigurationButtonsOf(view: ModalView): Button[] {
@@ -227,34 +234,6 @@ async function submitChange(form: SubmittedForm = {}) {
     CHANGE_SUFFIX,
     'U2',
   );
-}
-
-async function sendBlockAction(
-  action: Record<string, unknown>,
-  view: ModalView,
-) {
-  const body = {
-    payload: JSON.stringify({
-      type: 'block_actions',
-      actions: [action],
-      user: { id: 'U3' },
-      view: { ...view, id: 'viewId', state: { values: {} } },
-    }),
-  };
-  const updateCount = (slackBotWebClient.views.update as jest.Mock).mock.calls
-    .length;
-
-  await request(app)
-    .post('/api/v1/homer/interactive')
-    .set(getSlackHeaders(body))
-    .send(body);
-  await waitFor(() => {
-    expect(
-      (slackBotWebClient.views.update as jest.Mock).mock.calls.length,
-    ).toBeGreaterThan(updateCount);
-  });
-
-  return lastUpdatedView();
 }
 
 function blockOf<Block>(view: ModalView, blockId: string): Block {

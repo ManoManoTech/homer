@@ -11,7 +11,7 @@ import {
   truncateProjectPath,
 } from '@/core/utils/truncateProjectPath';
 
-const SLACK_MAX_OPTIONS = 100;
+export const SLACK_MAX_OPTIONS = 100;
 
 /**
  * The options of the select of the release configuration modal.

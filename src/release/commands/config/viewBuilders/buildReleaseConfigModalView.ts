@@ -5,13 +5,19 @@ import {
   getReleaseConfig,
   getReleaseConfigsByChannelId,
 } from '@/core/services/data';
-import { isGithubConfigured } from '@/core/services/github';
-import { escapeText } from '@/core/services/slack';
 import type { DataReleaseConfig } from '@/core/typings/Data';
 import type { ProviderType } from '@/core/typings/Provider';
 import { formatProjectRef, parseProjectRef } from '@/core/utils/projectRef';
-import { PROVIDER_LABELS } from '../utils/providerLabels';
-import { buildReleaseConfigOption } from '../utils/searchReleaseConfigOptions';
+import { SLACK_OPTION_TEXT_MAX_LENGTH } from '@/core/utils/truncateProjectPath';
+import {
+  getProjectName,
+  listAvailableProviders,
+  PROVIDER_LABELS,
+} from '../utils/providerLabels';
+import {
+  buildReleaseConfigOption,
+  SLACK_MAX_OPTIONS,
+} from '../utils/searchReleaseConfigOptions';
 
 export const RELEASE_CONFIG_MODAL_CALLBACK_ID = 'release-config-modal';
 
@@ -84,30 +90,43 @@ export async function buildReleaseConfigModalView(
     return view;
   };
 
+  const showForm = (
+    title: string,
+    submitLabel: string,
+    formState: ReleaseConfigModalState,
+    formBlocks: KnownBlock[],
+  ) => {
+    view.private_metadata = JSON.stringify(formState);
+    view.title.text = title;
+    view.submit = { type: 'plain_text', text: submitLabel };
+    view.blocks.push({ type: 'divider' }, ...formBlocks);
+    return view;
+  };
+
   if (notice !== undefined) {
     return showNotice(notice);
   }
   if (loadedProject !== undefined) {
     const { projectId, provider } = loadedProject;
-    const releaseConfig = loadedReleaseConfig;
 
-    if (releaseConfig === undefined) {
+    if (loadedReleaseConfig === undefined) {
       return showNotice('This release configuration no longer exists.');
     }
     const formBlocks = await buildFormBlocks(
       `change-${provider}-${projectId}`,
       provider,
-      releaseConfig,
+      loadedReleaseConfig,
     );
 
     if (formBlocks === undefined) {
       return showNotice(getNoReleaseManagerNotice(provider));
     }
-    view.private_metadata = JSON.stringify({ channelId, projectRef });
-    view.title.text = 'Change release config';
-    view.submit = { type: 'plain_text', text: 'Save' };
-    view.blocks.push({ type: 'divider' }, ...formBlocks);
-    return view;
+    return showForm(
+      'Change release config',
+      'Save',
+      { channelId, projectRef },
+      formBlocks,
+    );
   }
   if (newConfigurationProvider === undefined) {
     return view;
@@ -123,13 +142,12 @@ export async function buildReleaseConfigModalView(
   if (formBlocks === undefined) {
     return showNotice(getNoReleaseManagerNotice(newConfigurationProvider));
   }
-  view.private_metadata = JSON.stringify({
-    channelId,
-    newConfigurationProvider,
-  });
-  view.submit = { type: 'plain_text', text: 'Create' };
-  view.blocks.push({ type: 'divider' }, ...formBlocks);
-  return view;
+  return showForm(
+    'New release config',
+    'Create',
+    { channelId, newConfigurationProvider },
+    formBlocks,
+  );
 }
 
 function getNoReleaseManagerNotice(provider: ProviderType): string {
@@ -168,18 +186,18 @@ async function buildTopBlocks(
   stateSuffix: string,
   loadedReleaseConfig: DataReleaseConfig | undefined,
 ): Promise<KnownBlock[]> {
-  const providers: ProviderType[] = isGithubConfigured()
-    ? ['gitlab', 'github']
-    : ['gitlab'];
-
   return [
     ...(CONFIG.releaseConfigSearch
       ? buildSearchBlocks(stateSuffix, loadedReleaseConfig)
-      : await buildChannelListBlocks(channelId, stateSuffix)),
+      : await buildChannelListBlocks(
+          channelId,
+          stateSuffix,
+          loadedReleaseConfig,
+        )),
     {
       type: 'actions',
       block_id: 'release-config-new-block',
-      elements: providers.map((provider) => ({
+      elements: listAvailableProviders().map((provider) => ({
         type: 'button',
         action_id: `release-config-new-${provider}-action`,
         text: {
@@ -235,23 +253,23 @@ function buildSearchBlocks(
 async function buildChannelListBlocks(
   channelId: string,
   stateSuffix: string,
+  loadedReleaseConfig: DataReleaseConfig | undefined,
 ): Promise<KnownBlock[]> {
   const channelOptions = (await getReleaseConfigsByChannelId(channelId))
-    // Slack refuses more than 100 options.
-    .slice(0, 100)
+    .slice(0, SLACK_MAX_OPTIONS)
     .map(({ projectId, projectPath, provider }) => ({
       text: {
         type: 'plain_text' as const,
         text: `${projectPath ?? projectId} (${PROVIDER_LABELS[provider]})`.slice(
-          -75,
+          -SLACK_OPTION_TEXT_MAX_LENGTH,
         ),
       },
       value: formatProjectRef({ projectId, provider }),
     }));
   // The configuration that the form changes, when it is one of the channel.
-  const loadedOption = channelOptions.find(
-    ({ value }) => `change-${value}` === stateSuffix,
-  );
+  const loadedRef =
+    loadedReleaseConfig && formatProjectRef(loadedReleaseConfig);
+  const loadedOption = channelOptions.find(({ value }) => value === loadedRef);
 
   if (channelOptions.length === 0) {
     return [];
@@ -450,9 +468,10 @@ async function buildFormBlocks(
                   title: { type: 'plain_text', text: 'Are you sure?' },
                   text: {
                     type: 'mrkdwn',
-                    text: `Homer will no longer release \`${escapeText(
-                      projectPath ?? String(projectId),
-                    )}\`, and its channels will no longer receive its deployment messages.`,
+                    text: `Homer will no longer release \`${getProjectName({
+                      projectId,
+                      projectPath,
+                    })}\`, and its channels will no longer receive its deployment messages.`,
                   },
                   confirm: { type: 'plain_text', text: 'Yes, remove' },
                   deny: { type: 'plain_text', text: 'No' },
