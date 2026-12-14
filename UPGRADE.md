@@ -73,6 +73,27 @@ released as before, and the modal can still save their configuration. But the
 modal does not offer it for a new configuration, or for a project that does
 not use it yet. See [PLUGIN_RELEASE.md](docs/PLUGIN_RELEASE.md).
 
+## Action required for custom release managers: one file with a simple name
+
+Homer now loads a release manager only when it is one file directly in
+`plugins/release`, and its name has only letters, digits, `_` and `-`:
+`myReleaseManager.js`.
+
+Before this version, Homer imported any name that `projects.json` gave. Two
+layouts that worked before do not work now:
+
+- a directory, such as `plugins/release/myReleaseManager/index.js`;
+- a file with another dot in its name, such as `my.releaseManager.js`.
+
+A project that uses such a release manager is imported, but Homer reports that
+its release manager is not installed. The project cannot be released, and its
+deployment webhooks are ignored. Move the plugin to one file with a simple
+name, and change the release manager of the project with
+`/homer release config`.
+
+The reason is safety: a Slack user now chooses the release manager, so Homer
+accepts a name only from the list of the files that it finds.
+
 ## Optional: the search of release configurations
 
 The modal can have a search field, for installations with many projects. It is
