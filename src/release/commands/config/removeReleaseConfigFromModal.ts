@@ -46,8 +46,13 @@ export async function removeReleaseConfigFromModal(
     { action: 'removed', before: releaseConfig, userId: user.id },
     'Release configuration removed',
   );
-  await showNotice(
-    `The release configuration of \`${getProjectName(releaseConfig)}\` is removed.`,
-  );
-  await announceReleaseConfigRemoval(releaseConfig, user.id);
+  try {
+    await showNotice(
+      `The release configuration of \`${getProjectName(releaseConfig)}\` is removed.`,
+    );
+  } finally {
+    // The removal is done: its channels are told, even when Slack refuses the
+    // update of the modal.
+    await announceReleaseConfigRemoval(releaseConfig, user.id);
+  }
 }

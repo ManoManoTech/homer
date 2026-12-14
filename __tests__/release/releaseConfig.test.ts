@@ -1057,6 +1057,28 @@ describe('release > configuration modal', () => {
         );
       });
 
+      it('announces the removal when Slack refuses the update of the modal', async () => {
+        const loadedView = await loadFromList();
+        (slackBotWebClient.views.update as jest.Mock).mockRejectedValueOnce(
+          new Error('not_found'),
+        );
+
+        await sendBlockAction(
+          {
+            action_id: 'release-config-remove-action',
+            value: `${projectFixture.id}`,
+          },
+          loadedView,
+        );
+        await waitFor(() => expect(postedMessages()).toHaveLength(3));
+
+        expect(postedMessages().map(({ channel }) => channel)).toEqual([
+          CHANNEL_ID,
+          'C2',
+          'C3',
+        ]);
+      });
+
       it('logs the removal with the removed values', async () => {
         await clickRemove();
 
