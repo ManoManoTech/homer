@@ -1286,6 +1286,72 @@ describe('release > configuration modal', () => {
         ).toEqual(CHANNEL_ID);
       });
 
+      describe('for a project that was renamed', () => {
+        const storedPath = async () =>
+          (await getReleaseConfig(projectFixture.id, 'gitlab'))?.projectPath;
+
+        beforeEach(() => {
+          mockGitlabCall(`/projects/${projectFixture.id}`, {
+            ...projectFixture,
+            path_with_namespace: 'diaspora/renamed',
+          });
+        });
+
+        it('stores the new path of the project', async () => {
+          await submitChange({ releaseChannelId: 'C9' });
+
+          await waitFor(async () =>
+            expect(await storedPath()).toEqual('diaspora/renamed'),
+          );
+        });
+
+        it('names the project by its new path in the announcement', async () => {
+          await submitChange({ releaseChannelId: 'C9' });
+          await waitFor(() => expect(postedMessages()).toHaveLength(4));
+
+          expect(postedMessages()[0].text).toContain(
+            'changed the release configuration of project `diaspora/renamed` (GitLab).',
+          );
+        });
+
+        it('stores the new path when no value of the form changed, without an announcement', async () => {
+          await submitChange({
+            description: 'The website',
+            hasReleasePipeline: false,
+            releaseChannelId: CHANNEL_ID,
+          });
+
+          await waitFor(async () =>
+            expect(await storedPath()).toEqual('diaspora/renamed'),
+          );
+          expect(postedMessages()).toEqual([]);
+        });
+
+        it('does not count the new path as a change by the user', async () => {
+          await submitChange({
+            description: 'The website',
+            hasReleasePipeline: false,
+            releaseChannelId: CHANNEL_ID,
+          });
+          await waitFor(async () =>
+            expect(await storedPath()).toEqual('diaspora/renamed'),
+          );
+
+          expect(
+            (await getReleaseConfig(projectFixture.id, 'gitlab'))?.updatedBy,
+          ).toEqual('U1');
+        });
+      });
+
+      it('keeps the stored path when the provider cannot give the project', async () => {
+        await submitChange({ releaseChannelId: 'C9' });
+        await waitFor(() => expect(postedMessages()).toHaveLength(4));
+
+        expect(
+          (await getReleaseConfig(projectFixture.id, 'gitlab'))?.projectPath,
+        ).toEqual('diaspora/diaspora-project-site');
+      });
+
       it('logs the change with the old and the new values', async () => {
         await submitChange({ releaseChannelId: 'C9' });
 

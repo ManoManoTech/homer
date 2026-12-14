@@ -17,6 +17,7 @@ import {
   announceReleaseConfigChange,
   announceReleaseConfigCreation,
 } from './utils/announceReleaseConfig';
+import { refreshReleaseConfigProjectPath } from './utils/fillReleaseConfigProjectPaths';
 import { findProject } from './utils/findProject';
 import {
   listAvailableProviders,
@@ -191,6 +192,7 @@ async function submitChange(
   }
   if (Object.keys(changes).length === 0) {
     res.sendStatus(HTTP_STATUS_NO_CONTENT);
+    await refreshReleaseConfigProjectPath(before);
     return;
   }
   // Saved before the answer: the modal must not close on a save that failed.
@@ -203,7 +205,10 @@ async function submitChange(
   });
   res.sendStatus(HTTP_STATUS_NO_CONTENT);
 
-  const after = { ...before, ...changes, updatedBy: user.id };
+  // After the answer: Slack waits about 3 seconds, and the provider can be
+  // slow. A save is when a renamed project gets its new name.
+  const projectPath = await refreshReleaseConfigProjectPath(before);
+  const after = { ...before, ...changes, projectPath, updatedBy: user.id };
 
   logger.info(
     { action: 'changed', after, before, userId: user.id },

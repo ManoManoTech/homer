@@ -1096,6 +1096,14 @@ Changed on 2026-12-14:
   `min_query_length: 0`, and Slack's documentation does not say that this
   asks for the options when the list opens.
 
+Changed after the review of the pull request:
+
+- A removal is announced in the channels even when Slack refuses the update
+  of the modal.
+- A save of a configuration reads the path of the project again, after the
+  answer to Slack, so a renamed project gets its new name. The new path alone
+  is not a change by the user and is not announced.
+
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
 path with the search call that Homer uses.
