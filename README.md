@@ -383,7 +383,8 @@ In the modal:
 - **New GitLab configuration** or **New GitHub configuration** shows an empty
   form.
 - **Configurations of this channel** lists the projects that are released from
-  the current channel. Choose one to change or remove its configuration.
+  the current channel. Choose one to change or remove its configuration. With
+  the search on (see below), this list and the search are one field.
 
 A configuration has these fields:
 
@@ -410,7 +411,9 @@ Things to know:
 
 #### Optional: the search
 
-An installation with many projects can add a search field to the modal:
+An installation with many projects can turn the list of the modal into a
+search. The field then shows the projects of the current channel when it
+opens, and finds a project of any channel from its path or its id:
 
 1. In the [Slack apps page](https://api.slack.com/apps/), open your app, then
    `Interactivity & Shortcuts`. Under `Select Menus`, set `Options Load URL` to

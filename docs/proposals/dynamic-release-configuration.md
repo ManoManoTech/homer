@@ -1087,6 +1087,15 @@ Changed after the first test in a real Slack workspace (2026-11-25):
   `search_namespaces=true` for that (GitLab 19.2). Homer now adds it when the
   typed text has a `/`. This also applies to `/homer project add`.
 
+Changed on 2026-12-14:
+
+- With the search on, the list of the channel and the search are one select.
+  With nothing typed, it shows the configurations of the current channel; a
+  typed text finds a configuration of any channel. With the search off, the
+  plain list of the channel stays. Not tried in Slack: the select uses
+  `min_query_length: 0`, and Slack's documentation does not say that this
+  asks for the options when the list opens.
+
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
 path with the search call that Homer uses.

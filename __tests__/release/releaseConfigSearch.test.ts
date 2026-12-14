@@ -36,6 +36,7 @@ async function openModal(): Promise<ModalView> {
   return update.mock.calls[update.mock.calls.length - 1][0].view;
 }
 
+/** The modal of these tests is opened in the channel C1. */
 async function search(
   value: string,
   actionId = 'release-config-search-action',
@@ -46,6 +47,7 @@ async function search(
       action_id: actionId,
       block_id: 'release-config-search-block',
       value,
+      view: { private_metadata: JSON.stringify({ channelId: 'C1' }) },
     }),
   };
 
@@ -101,9 +103,26 @@ describe('release > search of a release configuration', () => {
         {
           type: 'external_select',
           action_id: 'release-config-search-action',
-          placeholder: { type: 'plain_text', text: 'Find a configuration' },
+          min_query_length: 0,
+          placeholder: {
+            type: 'plain_text',
+            text: 'Choose or find a configuration',
+          },
         },
       ]);
+    });
+
+    it('replaces the list of the channel when the search is on', async () => {
+      setSearch(true);
+      await createReleaseConfig(makeReleaseConfig({ releaseChannelId: 'C1' }));
+
+      const view = await openModal();
+
+      expect(
+        view.blocks.find(({ block_id }) =>
+          block_id?.startsWith('release-config-load-block'),
+        ),
+      ).toBeUndefined();
     });
 
     it('says what to check when the search finds nothing at all', async () => {
@@ -115,7 +134,7 @@ describe('release > search of a release configuration', () => {
       ) as ContextBlock;
 
       expect((block.elements[0] as MrkdwnElement).text).toEqual(
-        'Type 3 characters or more of a project path or id. If the search never finds anything, ask the team that runs Homer to check its Slack settings.',
+        'The list shows the projects of this channel. Type a project path or id to find a project of another channel. If the list never shows anything, ask the team that runs Homer to check its Slack settings.',
       );
     });
   });
@@ -136,6 +155,36 @@ describe('release > search of a release configuration', () => {
       await createReleaseConfig(
         makeReleaseConfig({ projectId: 345, projectPath: 'shop/api' }),
       );
+    });
+
+    it('holds the release configurations of the channel of the modal when nothing is typed', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({
+          projectId: 9,
+          projectPath: 'other/channel',
+          releaseChannelId: 'C9',
+        }),
+      );
+
+      expect(optionsOf(await search(''))).toEqual([
+        ['Payment API · github 2', 'github:2'],
+        ['shop/api · gitlab 345', '345'],
+        ['shop/Website · gitlab 1', '1'],
+      ]);
+    });
+
+    it('holds a release configuration of another channel when its path is typed', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({
+          projectId: 9,
+          projectPath: 'other/channel',
+          releaseChannelId: 'C9',
+        }),
+      );
+
+      expect(optionsOf(await search('other'))).toEqual([
+        ['other/channel · gitlab 9', '9'],
+      ]);
     });
 
     it('holds the release configurations whose project path contains the typed text, whatever the case', async () => {
@@ -257,6 +306,53 @@ describe('release > search of a release configuration', () => {
     ).toEqual({
       type: 'plain_text',
       text: 'Save',
+    });
+  });
+
+  it('shows the loaded release configuration as the choice of the select, for a project of another channel too', async () => {
+    setSearch(true);
+    await createReleaseConfig(
+      makeReleaseConfig({
+        projectId: 7,
+        projectPath: 'shop/website',
+        releaseChannelId: 'C9',
+      }),
+    );
+    const view = await openModal();
+    const update = slackBotWebClient.views.update as jest.Mock;
+    const updateCount = update.mock.calls.length;
+    const body = {
+      payload: JSON.stringify({
+        type: 'block_actions',
+        actions: [
+          {
+            action_id: 'release-config-search-action',
+            selected_option: { value: '7' },
+          },
+        ],
+        user: { id: 'U1' },
+        view: { ...view, id: 'viewId', state: { values: {} } },
+      }),
+    };
+
+    await request(app)
+      .post('/api/v1/homer/interactive')
+      .set(getSlackHeaders(body))
+      .send(body);
+    await waitFor(() =>
+      expect(update.mock.calls.length).toBeGreaterThan(updateCount),
+    );
+    const loadedView: ModalView =
+      update.mock.calls[update.mock.calls.length - 1][0].view;
+    const block = loadedView.blocks.find(({ block_id }) =>
+      block_id?.startsWith('release-config-search-block'),
+    ) as ActionsBlock;
+
+    expect(
+      (block.elements[0] as { initial_option?: unknown }).initial_option,
+    ).toEqual({
+      text: { type: 'plain_text', text: 'shop/website · gitlab 7' },
+      value: '7',
     });
   });
 

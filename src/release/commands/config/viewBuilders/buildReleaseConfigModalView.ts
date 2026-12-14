@@ -11,6 +11,7 @@ import type { DataReleaseConfig } from '@/core/typings/Data';
 import type { ProviderType } from '@/core/typings/Provider';
 import { formatProjectRef, parseProjectRef } from '@/core/utils/projectRef';
 import { PROVIDER_LABELS } from '../utils/providerLabels';
+import { buildReleaseConfigOption } from '../utils/searchReleaseConfigOptions';
 
 export const RELEASE_CONFIG_MODAL_CALLBACK_ID = 'release-config-modal';
 
@@ -53,12 +54,23 @@ export async function buildReleaseConfigModalView(
   notice?: string,
 ): Promise<ModalView> {
   const { channelId, newConfigurationProvider, projectRef } = state;
+  const loadedProject =
+    notice === undefined && projectRef !== undefined
+      ? parseProjectRef(projectRef)
+      : undefined;
+  const loadedReleaseConfig =
+    loadedProject &&
+    (await getReleaseConfig(loadedProject.projectId, loadedProject.provider));
   const view: ModalView = {
     type: 'modal',
     callback_id: RELEASE_CONFIG_MODAL_CALLBACK_ID,
     private_metadata: JSON.stringify({ channelId }),
     title: { type: 'plain_text', text: 'Release configuration' },
-    blocks: await buildTopBlocks(channelId, getStateSuffix(state, notice)),
+    blocks: await buildTopBlocks(
+      channelId,
+      getStateSuffix(state, notice),
+      loadedReleaseConfig,
+    ),
   };
   const showNotice = (text: string) => {
     view.blocks.push(
@@ -75,9 +87,9 @@ export async function buildReleaseConfigModalView(
   if (notice !== undefined) {
     return showNotice(notice);
   }
-  if (projectRef !== undefined) {
-    const { projectId, provider } = parseProjectRef(projectRef);
-    const releaseConfig = await getReleaseConfig(projectId, provider);
+  if (loadedProject !== undefined) {
+    const { projectId, provider } = loadedProject;
+    const releaseConfig = loadedReleaseConfig;
 
     if (releaseConfig === undefined) {
       return showNotice('This release configuration no longer exists.');
@@ -145,7 +157,82 @@ function getStateSuffix(
     : `new-${newConfigurationProvider}`;
 }
 
+/**
+ * With the search on, one select holds the projects of the channel and finds
+ * the others: Slack asks Homer for its options. With the search off, a plain
+ * list holds the projects of the channel, because that select needs a setting
+ * of the Slack application that Homer cannot see.
+ */
 async function buildTopBlocks(
+  channelId: string,
+  stateSuffix: string,
+  loadedReleaseConfig: DataReleaseConfig | undefined,
+): Promise<KnownBlock[]> {
+  const providers: ProviderType[] = isGithubConfigured()
+    ? ['gitlab', 'github']
+    : ['gitlab'];
+
+  return [
+    ...(CONFIG.releaseConfigSearch
+      ? buildSearchBlocks(stateSuffix, loadedReleaseConfig)
+      : await buildChannelListBlocks(channelId, stateSuffix)),
+    {
+      type: 'actions',
+      block_id: 'release-config-new-block',
+      elements: providers.map((provider) => ({
+        type: 'button',
+        action_id: `release-config-new-${provider}-action`,
+        text: {
+          type: 'plain_text',
+          text: `New ${PROVIDER_LABELS[provider]} configuration`,
+        },
+        value: provider,
+      })),
+    },
+  ];
+}
+
+function buildSearchBlocks(
+  stateSuffix: string,
+  loadedReleaseConfig: DataReleaseConfig | undefined,
+): KnownBlock[] {
+  return [
+    {
+      type: 'actions',
+      block_id: `release-config-search-block-${stateSuffix}`,
+      elements: [
+        {
+          type: 'external_select',
+          action_id: 'release-config-search-action',
+          // Slack asks for the options when the list opens, before any
+          // typing: Homer then answers the projects of the channel.
+          min_query_length: 0,
+          placeholder: {
+            type: 'plain_text',
+            text: 'Choose or find a configuration',
+          },
+          ...(loadedReleaseConfig && {
+            initial_option: buildReleaseConfigOption(loadedReleaseConfig),
+          }),
+        },
+      ],
+    },
+    {
+      // Homer cannot see whether Slack is set up to send it these requests,
+      // so the last sentence covers a list that is on but never answers.
+      type: 'context',
+      block_id: 'release-config-search-hint-block',
+      elements: [
+        {
+          type: 'mrkdwn',
+          text: 'The list shows the projects of this channel. Type a project path or id to find a project of another channel. If the list never shows anything, ask the team that runs Homer to check its Slack settings.',
+        },
+      ],
+    },
+  ];
+}
+
+async function buildChannelListBlocks(
   channelId: string,
   stateSuffix: string,
 ): Promise<KnownBlock[]> {
@@ -165,74 +252,26 @@ async function buildTopBlocks(
   const loadedOption = channelOptions.find(
     ({ value }) => `change-${value}` === stateSuffix,
   );
-  const providers: ProviderType[] = isGithubConfigured()
-    ? ['gitlab', 'github']
-    : ['gitlab'];
 
+  if (channelOptions.length === 0) {
+    return [];
+  }
   return [
-    ...(channelOptions.length > 0
-      ? [
-          {
-            type: 'actions',
-            block_id: `release-config-load-block-${stateSuffix}`,
-            elements: [
-              {
-                type: 'static_select',
-                action_id: 'release-config-load-action',
-                placeholder: {
-                  type: 'plain_text',
-                  text: 'Configurations of this channel',
-                },
-                options: channelOptions,
-                ...(loadedOption && { initial_option: loadedOption }),
-              },
-            ],
-          } satisfies KnownBlock,
-        ]
-      : []),
-    ...(CONFIG.releaseConfigSearch
-      ? [
-          {
-            type: 'actions',
-            block_id: `release-config-search-block-${stateSuffix}`,
-            elements: [
-              {
-                type: 'external_select',
-                action_id: 'release-config-search-action',
-                placeholder: {
-                  type: 'plain_text',
-                  text: 'Find a configuration',
-                },
-              },
-            ],
-          } satisfies KnownBlock,
-          {
-            // Homer cannot see whether Slack is set up to send it the
-            // searches, so the last sentence covers a search that is on but
-            // never answers.
-            type: 'context',
-            block_id: 'release-config-search-hint-block',
-            elements: [
-              {
-                type: 'mrkdwn',
-                text: 'Type 3 characters or more of a project path or id. If the search never finds anything, ask the team that runs Homer to check its Slack settings.',
-              },
-            ],
-          } satisfies KnownBlock,
-        ]
-      : []),
     {
       type: 'actions',
-      block_id: 'release-config-new-block',
-      elements: providers.map((provider) => ({
-        type: 'button',
-        action_id: `release-config-new-${provider}-action`,
-        text: {
-          type: 'plain_text',
-          text: `New ${PROVIDER_LABELS[provider]} configuration`,
+      block_id: `release-config-load-block-${stateSuffix}`,
+      elements: [
+        {
+          type: 'static_select',
+          action_id: 'release-config-load-action',
+          placeholder: {
+            type: 'plain_text',
+            text: 'Configurations of this channel',
+          },
+          options: channelOptions,
+          ...(loadedOption && { initial_option: loadedOption }),
         },
-        value: provider,
-      })),
+      ],
     },
   ];
 }
