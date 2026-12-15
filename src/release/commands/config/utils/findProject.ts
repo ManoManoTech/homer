@@ -1,3 +1,4 @@
+import { logger } from '@/core/services/logger';
 import { getProvider } from '@/core/services/providers/ProviderFactory';
 import { escapeText } from '@/core/services/slack';
 import type { ProviderType } from '@/core/typings/Provider';
@@ -22,7 +23,14 @@ export async function findProject(
       return notFound;
     }
   }
-  const projects = await getProvider(provider).searchProjects(query);
+  let projects: UnifiedProject[];
+
+  try {
+    projects = await getProvider(provider).searchProjects(query);
+  } catch (error) {
+    logger.error(error, `Cannot search ${provider} for a project.`);
+    return `Homer cannot reach ${PROVIDER_LABELS[provider]} now. Try again later.`;
+  }
   const exactProject = projects.find(
     ({ path }) => path.toLowerCase() === query.toLowerCase(),
   );

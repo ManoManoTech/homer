@@ -54,6 +54,25 @@ export function buildReleaseConfigModalLoadingView(): ModalView {
   };
 }
 
+/** Replaces the loading view when the modal cannot be built. */
+export function buildReleaseConfigModalErrorView(): ModalView {
+  return {
+    type: 'modal',
+    callback_id: RELEASE_CONFIG_MODAL_CALLBACK_ID,
+    title: { type: 'plain_text', text: 'Release configuration' },
+    blocks: [
+      {
+        type: 'section',
+        block_id: 'release-config-error-block',
+        text: {
+          type: 'plain_text',
+          text: 'Homer could not load the release configurations :homer-stressed: Try again later.',
+        },
+      },
+    ],
+  };
+}
+
 /** @param notice a sentence shown in place of a form. */
 export async function buildReleaseConfigModalView(
   state: ReleaseConfigModalState,

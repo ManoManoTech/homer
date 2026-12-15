@@ -302,6 +302,32 @@ describe('release > configuration modal', () => {
       ]);
     });
 
+    it('says that the provider cannot be reached, in place of the loader', async () => {
+      const view = await openModal('release config gitlab group/unreachable');
+
+      expect(textOf(view, 'release-config-notice-block')).toEqual(
+        'Homer cannot reach GitLab now. Try again later.',
+      );
+    });
+
+    it('replaces the loader with a sentence when the modal cannot be built', async () => {
+      const { Sequelize: SequelizeMock } = (await import('sequelize')) as any;
+      const failingRead = jest
+        .spyOn(SequelizeMock.models.ReleaseConfig, 'findAll')
+        .mockRejectedValueOnce(new Error('database is down'));
+
+      try {
+        const view = await openModal();
+
+        expect(textOf(view, 'release-config-error-block')).toEqual(
+          'Homer could not load the release configurations :homer-stressed: Try again later.',
+        );
+        expect(view.submit).toBeUndefined();
+      } finally {
+        failingRead.mockRestore();
+      }
+    });
+
     it('answers with the usage when the command has more words', async () => {
       const response = await sendCommand('release config something');
 
@@ -530,6 +556,16 @@ describe('release > configuration modal', () => {
       expect(
         await getReleaseConfig(projectFixture.id, 'gitlab'),
       ).toBeUndefined();
+    });
+
+    it('says that the provider cannot be reached when the search of the project fails', async () => {
+      const response = await submitNewConfiguration({
+        project: 'group/unreachable',
+      });
+
+      expect(response.body.errors).toEqual({
+        [PROJECT_BLOCK]: 'Homer cannot reach GitLab now. Try again later.',
+      });
     });
 
     it('refuses a path that several projects match', async () => {
