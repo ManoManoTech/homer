@@ -1,4 +1,8 @@
-import { createReleaseConfig, getReleaseConfigs } from '@/core/services/data';
+import {
+  createReleaseConfig,
+  getReleaseConfigs,
+  removeReleaseConfig,
+} from '@/core/services/data';
 import { importReleaseConfigs } from '@/release/utils/importReleaseConfigs';
 
 const websiteEntry = {
@@ -54,7 +58,7 @@ describe('import of the release configuration file', () => {
     ]);
   });
 
-  it('copies nothing when the table already has a release configuration', async () => {
+  it('copies only the entries of the projects that have no release configuration yet', async () => {
     await createReleaseConfig({
       createdBy: 'U1',
       hasReleasePipeline: true,
@@ -66,12 +70,46 @@ describe('import of the release configuration file', () => {
       updatedBy: 'U1',
     });
 
+    const imported = await importReleaseConfigs({
+      projects: [websiteEntry, { ...websiteEntry, projectId: 9 }],
+    });
+
+    expect(imported).toEqual(1);
+    expect(
+      (await getReleaseConfigs()).map(({ projectId, releaseChannelId }) => [
+        projectId,
+        releaseChannelId,
+      ]),
+    ).toEqual([
+      [9, 'C9'],
+      [1, 'C1'],
+    ]);
+  });
+
+  it('does not bring back a configuration that was removed after the import', async () => {
+    await importReleaseConfigs({ projects: [websiteEntry] });
+    await removeReleaseConfig(1, 'gitlab');
+
     const imported = await importReleaseConfigs({ projects: [websiteEntry] });
 
     expect(imported).toEqual(0);
-    expect(
-      (await getReleaseConfigs()).map(({ projectId }) => projectId),
-    ).toEqual([9]);
+    expect(await getReleaseConfigs()).toEqual([]);
+  });
+
+  it('imports at the next call when the first file failed the schema', async () => {
+    await importReleaseConfigs({ projects: [{ projectId: 2 }] });
+
+    const imported = await importReleaseConfigs({ projects: [websiteEntry] });
+
+    expect(imported).toEqual(1);
+  });
+
+  it('imports at the next call when the first file had no project', async () => {
+    await importReleaseConfigs({ projects: [] });
+
+    const imported = await importReleaseConfigs({ projects: [websiteEntry] });
+
+    expect(imported).toEqual(1);
   });
 
   it('copies nothing from a file that fails the schema', async () => {

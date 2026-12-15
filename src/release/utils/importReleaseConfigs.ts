@@ -3,7 +3,9 @@ import Ajv from 'ajv';
 import ReleasePluginManager from '@/core/pluginManager/ReleasePluginManager';
 import {
   createReleaseConfig,
-  hasReleaseConfigs,
+  getReleaseConfig,
+  hasReleaseConfigImport,
+  recordReleaseConfigImport,
   withAdvisoryLock,
 } from '@/core/services/data';
 import { logger } from '@/core/services/logger';
@@ -70,8 +72,9 @@ const validateReleaseConfigFile = ajv.compile(configsSchema);
 
 /**
  * Copies the release configurations of a `projects.json` file into the
- * database, only when the database has none: a later import would bring back
- * the configurations that users removed.
+ * database, one time: a later import would bring back the configurations that
+ * users removed. The import is recorded, and a project that already has a
+ * configuration keeps it.
  *
  * @returns the number of copied configurations.
  */
@@ -88,7 +91,7 @@ export async function importReleaseConfigs(file: unknown): Promise<number> {
   }
   // The lock stops two instances that start together from both importing.
   return withAdvisoryLock('release-config-import', async (transaction) => {
-    if (await hasReleaseConfigs(transaction)) {
+    if (await hasReleaseConfigImport(transaction)) {
       return 0;
     }
     const installedReleaseManagers =
@@ -103,6 +106,14 @@ export async function importReleaseConfigs(file: unknown): Promise<number> {
       if (importedProjects.has(projectKey)) {
         logger.warn(
           `${label} is in the file more than once. Only its first entry is imported.`,
+        );
+        continue;
+      }
+      if (
+        (await getReleaseConfig(projectId, provider, transaction)) !== undefined
+      ) {
+        logger.warn(
+          `${label} already has a release configuration. Its entry is not imported.`,
         );
         continue;
       }
@@ -132,6 +143,7 @@ export async function importReleaseConfigs(file: unknown): Promise<number> {
       );
       importedProjects.add(projectKey);
     }
+    await recordReleaseConfigImport(IMPORT_AUTHOR, transaction);
     logger.info(
       `Imported ${importedProjects.size} release configuration(s) from ${IMPORT_AUTHOR}. The file is not read again.`,
     );

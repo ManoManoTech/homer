@@ -88,6 +88,17 @@ const Release = sequelize.define<Model<DataReleaseInternal>>('Release', {
 });
 
 /**
+ * A row means that the release configuration file was imported. The import
+ * must run one time only: an empty `ReleaseConfigs` table does not tell an
+ * installation that never imported from one whose users removed everything.
+ * The table goes away with the import, in the version that drops the file.
+ */
+const ReleaseConfigImport = sequelize.define<Model<{ source: string }>>(
+  'ReleaseConfigImport',
+  { source: { type: DataTypes.STRING, allowNull: false } },
+);
+
+/**
  * One row per project. GitLab and GitHub ids collide, so the provider is part
  * of the unique key.
  */
@@ -285,18 +296,27 @@ export async function createReleaseConfig(
   );
 }
 
-export async function hasReleaseConfigs(
+export async function hasReleaseConfigImport(
   transaction?: Transaction,
 ): Promise<boolean> {
-  return (await ReleaseConfig.count({ transaction })) > 0;
+  return (await ReleaseConfigImport.count({ transaction })) > 0;
+}
+
+export async function recordReleaseConfigImport(
+  source: string,
+  transaction?: Transaction,
+): Promise<void> {
+  await ReleaseConfigImport.create({ source }, { transaction });
 }
 
 export async function getReleaseConfig(
   projectId: number,
   provider: ProviderType,
+  transaction?: Transaction,
 ): Promise<DataReleaseConfig | undefined> {
   const releaseConfigModel = await ReleaseConfig.findOne({
     where: { projectId, provider },
+    transaction,
   });
   if (!releaseConfigModel) {
     return undefined;

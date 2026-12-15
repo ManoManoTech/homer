@@ -8,7 +8,8 @@ import {
   getReleaseConfig,
   getReleaseConfigs,
   getReleaseConfigsByChannelId,
-  hasReleaseConfigs,
+  hasReleaseConfigImport,
+  recordReleaseConfigImport,
   removeReleaseConfig,
   removeReviewsByMergeRequestIid,
   updateRelease,
@@ -323,14 +324,14 @@ describe('data service', () => {
       ).toEqual([1]);
     });
 
-    it('reports no release configuration when the table is empty', async () => {
-      expect(await hasReleaseConfigs()).toEqual(false);
+    it('reports no import of the release configuration file before one is recorded', async () => {
+      expect(await hasReleaseConfigImport()).toEqual(false);
     });
 
-    it('reports a release configuration when the table has one', async () => {
-      await createReleaseConfig(makeReleaseConfig());
+    it('reports the import of the release configuration file after it is recorded', async () => {
+      await recordReleaseConfigImport('projects.json');
 
-      expect(await hasReleaseConfigs()).toEqual(true);
+      expect(await hasReleaseConfigImport()).toEqual(true);
     });
 
     it('keeps a field that is given as undefined', async () => {

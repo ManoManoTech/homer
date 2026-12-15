@@ -7,19 +7,26 @@ releases. It reads the `ReleaseConfigs` table.
 
 **What happens at the first start of this version**
 
-- A migration creates the `ReleaseConfigs` table.
-- If the table is empty, Homer copies the entries of
-  `config/homer/projects.json` into it. An entry without `provider` is copied
-  as a GitLab project.
+- Two migrations create the `ReleaseConfigs` and `ReleaseConfigImports` tables.
+- Homer copies the entries of `config/homer/projects.json` into
+  `ReleaseConfigs`. An entry without `provider` is copied as a GitLab project.
+  A project that already has a release configuration keeps it.
+- Homer records the import in `ReleaseConfigImports`, so that it runs one time
+  only.
 - Homer logs `Imported <n> release configuration(s) from projects.json. The
 file is not read again.`
 
 **Action required: none for the upgrade itself.** Deploy this version with the
 same `projects.json` as before.
 
-**After the first start, a change to `projects.json` has no effect.** The file
-is only read when the table is empty. To import the file again, empty the
-`ReleaseConfigs` table and restart Homer.
+**After the first start, a change to `projects.json` has no effect.** Homer
+does not read the file again, even when users remove every release
+configuration. To import the file again, delete the rows of the
+`ReleaseConfigImports` table and restart Homer: it copies the entries of the
+projects that have no release configuration.
+
+A file with no project is not an import: Homer records nothing, and imports
+the file at a later start if it then has projects.
 
 **What to check in the logs of the first start**
 
@@ -41,7 +48,9 @@ is no longer imported by an installation that did not replace the file.
 **Rolling back.** The previous version reads the file again. Keep the file
 until you are sure that you stay on this version.
 
-**Later.** The import and the file are removed in the next major version.
+**Later.** The import, the file and the `ReleaseConfigImports` table are
+temporary. The next major version removes them, when the installations have
+moved to the release configuration in Slack.
 
 ## New: the release configuration is changed from Slack
 
