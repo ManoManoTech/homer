@@ -5,7 +5,7 @@ import type { UnifiedProject } from '@/core/typings/UnifiedModels';
 import { PROVIDER_LABELS } from './providerLabels';
 
 /**
- * Finds a project from what a user typed: its id, or its path.
+ * Finds a project from what a user typed: its id, or its exact path.
  *
  * @returns the project, or the sentence that says why there is none.
  */
@@ -27,8 +27,12 @@ export async function findProject(
     ({ path }) => path.toLowerCase() === query.toLowerCase(),
   );
 
-  if (exactProject === undefined && projects.length > 1) {
-    return 'Several projects match. Use the exact path or the numeric id.';
+  // A project with another path is not what the user asked for, even when it
+  // is the only one that the search gives.
+  if (exactProject !== undefined) {
+    return exactProject;
   }
-  return exactProject ?? projects[0] ?? notFound;
+  return projects.length > 1
+    ? 'Several projects match. Use the exact path or the numeric id.'
+    : notFound;
 }

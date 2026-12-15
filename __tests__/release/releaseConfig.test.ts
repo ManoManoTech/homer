@@ -513,6 +513,25 @@ describe('release > configuration modal', () => {
       });
     });
 
+    it('refuses a path when the only project found has another path', async () => {
+      mockGitlabCall(
+        '/projects?search=diaspora%2Fdiaspora&search_namespaces=true',
+        [projectFixture],
+      );
+
+      const response = await submitNewConfiguration({
+        project: 'diaspora/diaspora',
+      });
+
+      expect(response.body.errors).toEqual({
+        [PROJECT_BLOCK]:
+          "Homer cannot find `diaspora/diaspora` on GitLab. Check that Homer's account can see it.",
+      });
+      expect(
+        await getReleaseConfig(projectFixture.id, 'gitlab'),
+      ).toBeUndefined();
+    });
+
     it('refuses a path that several projects match', async () => {
       mockGitlabCall('/projects?search=diaspora', [
         projectFixture,
