@@ -1,4 +1,5 @@
 import { CONFIG } from '@/config';
+import ReleasePluginManager from '@/core/pluginManager/ReleasePluginManager';
 import {
   connectToDatabase,
   disconnectFromDatabase,
@@ -36,12 +37,13 @@ export async function start(): Promise<() => Promise<void>> {
         return;
       }
       try {
+        await ReleasePluginManager.loadInstalledReleaseManagers();
         // Before the waiting releases resume: they read their configuration.
         await importReleaseConfigs(projectsConfig);
       } catch (error) {
         reject(
           new Error(
-            `Unable to import the release configuration file: ${
+            `Unable to load the release managers or to import the release configuration file: ${
               (error as Error).stack ?? error
             }`,
           ),

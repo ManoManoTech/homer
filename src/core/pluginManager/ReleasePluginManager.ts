@@ -86,25 +86,31 @@ export default class ReleasePluginManager {
   }
 
   /**
-   * The release manager of that name, loaded on its first use. Only a name
-   * of the list of installed release managers reaches an import path.
+   * Loads every installed release manager. Homer does it at its start: a
+   * release manager can call another one through `getReleaseManager`, which
+   * only gives the ones that are loaded.
+   */
+  static async loadInstalledReleaseManagers(): Promise<void> {
+    const installed = await readReleaseManagers(RELEASE_PLUGIN_DIRECTORY);
+
+    for (const { name, releaseManager } of installed) {
+      if (!this.instance.releaseManagers.has(name)) {
+        this.instance.releaseManagers.set(name, releaseManager);
+      }
+    }
+  }
+
+  /**
+   * The release manager of that name. Only the files of the plugin directory
+   * are loaded, so a name never reaches an import path.
    */
   static async findReleaseManager(
     name: string,
   ): Promise<ReleaseManager | undefined> {
-    const loadedReleaseManager = this.instance.releaseManagers.get(name);
-
-    if (loadedReleaseManager !== undefined) {
-      return loadedReleaseManager;
+    if (!this.instance.releaseManagers.has(name)) {
+      await this.loadInstalledReleaseManagers();
     }
-    if (!(await this.listInstalledReleaseManagers()).includes(name)) {
-      return undefined;
-    }
-    const { default: releaseManager } = await import(
-      `${RELEASE_PLUGIN_DIRECTORY}/${name}`
-    );
-    this.instance.releaseManagers.set(name, releaseManager);
-    return releaseManager;
+    return this.instance.releaseManagers.get(name);
   }
 
   static getReleaseManager(name: string) {

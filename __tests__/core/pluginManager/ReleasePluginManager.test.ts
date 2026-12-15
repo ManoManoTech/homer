@@ -2,6 +2,7 @@ import path from 'node:path';
 import ReleasePluginManager from '@/core/pluginManager/ReleasePluginManager';
 import { semanticReleaseTagManager } from '@/release/commands/create/managers/semanticReleaseTagManager';
 import defaultReleaseManager from '@root/plugins/release/defaultReleaseManager';
+import libraryReleaseManager from '@root/plugins/release/libraryReleaseManager';
 
 const TEST_PLUGIN_DIRECTORY = path.resolve(
   __dirname,
@@ -42,6 +43,11 @@ describe('pluginManager', () => {
     expect(
       ReleasePluginManager.getReleaseManager('defaultReleaseManager'),
     ).toEqual(defaultReleaseManager);
+  });
+  it('gives an installed release manager that no release configuration has used yet', () => {
+    expect(
+      ReleasePluginManager.getReleaseManager('libraryReleaseManager'),
+    ).toBe(libraryReleaseManager);
   });
   it('lists the names of the release tag managers', () => {
     expect(ReleasePluginManager.listReleaseTagManagers()).toEqual([
