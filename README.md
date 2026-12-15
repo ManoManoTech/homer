@@ -35,15 +35,17 @@ information and publish Slack messages.
 
 Here are the available commands:
 
-| Command                                         | Description                                                                                                                                                     |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/homer changelog`                              | Display changelogs, for any Gitlab project, between 2 release tags.                                                                                             |
-| `/homer project add <project_name\|project_id>` | Add a Gitlab project to a channel.                                                                                                                              |
-| `/homer project list`                           | List the Gitlab projects added to a channel.                                                                                                                    |
-| `/homer project remove`                         | Remove a Gitlab project from a channel.                                                                                                                         |
-| `/homer release`                                | Create a release for configured Gitlab project in a channel.                                                                                                    |
-| `/homer review <search>`                        | Share a merge request on a channel.<br />Searches in title and description by default.<br />Accepts merge request URLs and merge request IDs prefixed with "!". |
-| `/homer review list`                            | List ongoing reviews shared in a channel.                                                                                                                       |
+| Command                                            | Description                                                                                                                                                     |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/homer changelog`                                 | Display changelogs, for any Gitlab project, between 2 release tags.                                                                                             |
+| `/homer project add <project_name\|project_id>`    | Add a Gitlab project to a channel.                                                                                                                              |
+| `/homer project list`                              | List the Gitlab projects added to a channel.                                                                                                                    |
+| `/homer project remove`                            | Remove a Gitlab project from a channel.                                                                                                                         |
+| `/homer release`                                   | Create a release for configured Gitlab project in a channel.                                                                                                    |
+| `/homer release config`                            | Create, change or remove the release configuration of a project.                                                                                                |
+| `/homer release config <gitlab\|github> <project>` | Open the release configuration of one project, given by its id or its path.                                                                                     |
+| `/homer review <search>`                           | Share a merge request on a channel.<br />Searches in title and description by default.<br />Accepts merge request URLs and merge request IDs prefixed with "!". |
+| `/homer review list`                               | List ongoing reviews shared in a channel.                                                                                                                       |
 
 ### Share a merge request using Homer
 
@@ -272,6 +274,13 @@ Create a `.env` file containing the following variables:
   `request body exceeded size limit` error is logged with the
   request's `Content-Length` for observability.
 
+- `RELEASE_CONFIG_SEARCH` (default value: not set)
+
+  Set it to `true` to show a search field in the release configuration modal.
+  The search also needs the `Options Load URL` of the Slack app, see
+  [Configure releases](#7-configure-releases). Leave it unset if that URL is
+  not set: Homer cannot see whether it is, and the search would find nothing.
+
 To use Homer with **GitHub** repositories, see the
 [GitHub setup](docs/github.md) and set the `GITHUB_*` variables it lists.
 
@@ -361,26 +370,66 @@ You should now be able to use Homer commands on Slack 🎉
 
 ### 7. Configure releases
 
-Releases management can be configured in `config/homer/projects.json`.
-Here is a sample configuration with one project:
+Homer keeps the release configuration of each project in its database. Users
+create and change it from Slack, in any channel:
 
-```json
-{
-  "projects": [
-    {
-      "description": "project_example",
-      "notificationChannelIds": ["C0XXXXXXXXX"],
-      "projectId": 1148,
-      "releaseChannelId": "C0XXXXXXXXX",
-      "releaseManager": "defaultReleaseManager",
-      "releaseTagManager": "stableDateReleaseTagManager"
-    }
-  ]
-}
-```
+| Command                                            | Result                                                   |
+| -------------------------------------------------- | -------------------------------------------------------- |
+| `/homer release config`                            | Opens the release configuration modal.                   |
+| `/homer release config <gitlab\|github> <project>` | Opens the modal on one project, given by its id or path. |
 
-`provider` (`gitlab` or `github`, default `gitlab`) tells Homer where
-`projectId` lives. For GitHub, `projectId` is the numeric repository id.
+In the modal:
+
+- **New GitLab configuration** or **New GitHub configuration** shows an empty
+  form.
+- **Configurations of this channel** lists the projects that are released from
+  the current channel. Choose one to change or remove its configuration. With
+  the search on (see below), this list and the search are one field.
+
+A configuration has these fields:
+
+| Field                    | Value                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Project                  | The id of the project, or its path (`group/project`, `owner/name`). It cannot change after the creation.                        |
+| Release manager          | One of the installed release managers that support the provider of the project.                                                 |
+| Release tag manager      | `semanticReleaseTagManager`, `federationReleaseTagManager` or `stableDateReleaseTagManager`.                                    |
+| Release channel id       | The id of the channel where `/homer release` creates the releases of the project. Find it at the bottom of the channel details. |
+| Notification channel ids | The ids of the channels that receive the deployment messages, separated by commas.                                              |
+| Options                  | Whether the project has a release pipeline.                                                                                     |
+| Description              | Free text.                                                                                                                      |
+
+Things to know:
+
+- **Any Slack user can create, change or remove a configuration.** After each
+  change, Homer posts what changed in the release channel and in the
+  notification channels of the project, the old ones and the new ones.
+- Homer must be a member of these channels. If it cannot post in one, it tells
+  the user in a direct message, and keeps the configuration.
+- While a release of a project is in progress, Homer refuses to change its
+  release manager or its release channel, and refuses to remove its
+  configuration. End or cancel the release first.
+
+#### Optional: the search
+
+An installation with many projects can turn the list of the modal into a
+search. The field then shows the projects of the current channel when it
+opens, and finds a project of any channel from its path or its id:
+
+1. In the [Slack apps page](https://api.slack.com/apps/), open your app, then
+   `Interactivity & Shortcuts`. Under `Select Menus`, set `Options Load URL` to
+   the same value as `Request URL`. Save. An app created from the current
+   `manifest.json` has it already.
+2. Set `RELEASE_CONFIG_SEARCH=true` for Homer.
+
+Do both, in this order. Homer cannot see the settings of its Slack app: with
+the variable set and no `Options Load URL`, the search finds nothing.
+
+#### Upgrading from `config/homer/projects.json`
+
+Before version 4, the release configuration was the file
+`config/homer/projects.json`. Homer imports this file one time, at the first
+start of version 4. After that, it does not read the file. See
+[UPGRADE.md](UPGRADE.md).
 
 ### 8. Add your own release manager
 

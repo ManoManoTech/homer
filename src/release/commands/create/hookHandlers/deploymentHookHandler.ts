@@ -25,10 +25,10 @@ export async function deploymentHookHandler(
   } = deploymentHook;
   const projectId = project.id;
 
-  const hasProjectReleaseConfig =
-    await ConfigHelper.hasProjectReleaseConfig(projectId);
-
-  if (!STATUSES_TO_HANDLE.includes(status) || !hasProjectReleaseConfig) {
+  if (
+    !STATUSES_TO_HANDLE.includes(status) ||
+    !(await ConfigHelper.hasProjectReleaseConfig(projectId))
+  ) {
     res.sendStatus(HTTP_STATUS_NO_CONTENT);
     return;
   }

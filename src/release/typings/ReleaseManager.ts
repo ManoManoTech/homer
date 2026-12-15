@@ -19,6 +19,7 @@ import type {
 import type { DataRelease } from '@/core/typings/Data';
 import type { GitlabCommit } from '@/core/typings/GitlabCommit';
 import type { GitlabDeploymentHook } from '@/core/typings/GitlabDeploymentHook';
+import type { ProviderType } from '@/core/typings/Provider';
 import type { SlackOption } from '@/core/typings/SlackOption';
 import type { StaticSelectAction } from '@/core/typings/StaticSelectAction';
 import type { cleanViewState } from '@/core/utils/cleanViewState';
@@ -96,4 +97,9 @@ export interface ReleaseManager {
     mainBranchPipelineId: number,
     options?: ReleaseOptions,
   ): Promise<boolean>;
+  /**
+   * Providers whose projects this manager can release. A manager that declares
+   * none is not offered when a release configuration is created or changed.
+   */
+  providers?: ProviderType[];
 }

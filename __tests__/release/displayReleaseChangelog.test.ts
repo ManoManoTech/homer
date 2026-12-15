@@ -12,6 +12,7 @@ import { projectFixture } from '@root/__tests__/__fixtures__/projectFixture';
 import { releaseFixture } from '@root/__tests__/__fixtures__/releaseFixture';
 import { slackUserFixture } from '@root/__tests__/__fixtures__/slackUserFixture';
 import { getSlackHeaders } from '@root/__tests__/utils/getSlackHeaders';
+import { seedReleaseConfigs } from '@root/__tests__/utils/seedReleaseConfigs';
 
 jest.mock('@/core/services/gitlab', () => ({
   fetchReleaseByTagName: jest.fn(),
@@ -28,6 +29,10 @@ const initialMockRelease: DataRelease = {
   successfulDeployments: [],
   tagName: releaseFixture.tag_name,
 };
+
+beforeEach(async () => {
+  await seedReleaseConfigs();
+});
 
 describe('release > display full changelog', () => {
   beforeEach(() => {

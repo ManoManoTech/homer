@@ -46,8 +46,7 @@ user. It tries, in order:
    }
    ```
 
-   Like `projects.json`, this file is bundled at build time: override it when
-   building your image.
+   This file is bundled at build time: override it when building your image.
 
 2. The user identity resolvers of `USER_IDENTITY_RESOLVERS` (see
    [PLUGIN_USER_IDENTITY.md](PLUGIN_USER_IDENTITY.md)), called with
@@ -65,8 +64,10 @@ posted in review threads.
 
 ## Releases
 
-Declare the repository in `config/homer/projects.json` with
-`"provider": "github"` and its numeric repository id as `projectId`. The
+Create the release configuration of the repository in Slack: run
+`/homer release config`, click `New GitHub configuration`, and give the
+repository as `owner/name` or as its numeric id. The button is shown only when
+`GITHUB_TOKEN` is set. The
 `githubReleaseManager` plugin waits for every workflow run of the default
 branch head to succeed before creating the release, then follows
 `deployment_status` events with the same environments as

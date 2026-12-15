@@ -7,6 +7,11 @@ import { cancelReleaseButtonHandler } from '@/release/commands/cancel/cancelRele
 import { displayReleaseChangelog } from '@/release/commands/changelog/displayReleaseChangelog';
 import { endReleaseButtonHandler } from '@/release/commands/end/endReleaseButtonHandler';
 import { selectReleaseToCancel } from './commands/cancel/selectReleaseToCancel';
+import { removeReleaseConfigFromModal } from './commands/config/removeReleaseConfigFromModal';
+import {
+  showLoadedReleaseConfigForm,
+  showNewReleaseConfigForm,
+} from './commands/config/showReleaseConfigForm';
 import { updateReleaseChangelog } from './commands/create/utils/updateReleaseChangelog';
 import { updateReleaseProject } from './commands/create/utils/updateReleaseProject';
 import { selectReleaseToEnd } from './commands/end/selectReleaseToEnd';
@@ -41,6 +46,22 @@ export async function releaseBlockActionsHandler(
 
         case 'release-button-cancel-action':
           return cancelReleaseButtonHandler(payload, action as ButtonAction);
+
+        case 'release-config-search-action':
+        case 'release-config-load-action':
+          return showLoadedReleaseConfigForm(
+            payload,
+            action as StaticSelectAction,
+          );
+
+        case 'release-config-remove-action':
+          return removeReleaseConfigFromModal(payload, action as ButtonAction);
+
+        case 'release-config-new-gitlab-action':
+          return showNewReleaseConfigForm(payload, 'gitlab');
+
+        case 'release-config-new-github-action':
+          return showNewReleaseConfigForm(payload, 'github');
 
         default: {
           const { state } = payload.view;

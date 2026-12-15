@@ -53,8 +53,17 @@ class ModelMock {
     ).length;
   }
 
-  async findAll(): Promise<EntryMock[]> {
-    return this.entries;
+  /**
+   * Matches plain values only. A condition written with an operator, such as
+   * `{ [Op.or]: [...] }`, is ignored, so it keeps every row.
+   */
+  async findAll({ where }: Partial<Options> = {}): Promise<EntryMock[]> {
+    const plainConditions = Object.entries(where ?? {}).filter(
+      ([, value]) => value === null || typeof value !== 'object',
+    );
+    return this.entries.filter((entry) =>
+      plainConditions.every(([key, value]) => entry.values[key] === value),
+    );
   }
 
   async findOne({ where }: Options): Promise<EntryMock | null> {

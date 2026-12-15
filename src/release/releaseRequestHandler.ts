@@ -1,28 +1,44 @@
 import type { Response } from 'express';
-import { HOMER_GIT_URL } from '@/constants';
+import { getReleaseConfigsByChannelId } from '@/core/services/data';
 import type {
   SlackExpressRequest,
   SlackSlashCommandResponse,
 } from '@/core/typings/SlackSlashCommand';
 import { endReleaseRequestHandler } from '@/release/commands/end/endReleaseRequestHandler';
 import { cancelReleaseRequestHandler } from './commands/cancel/cancelReleaseRequestHandler';
+import { configReleaseRequestHandler } from './commands/config/configReleaseRequestHandler';
+import { getProjectName } from './commands/config/utils/providerLabels';
 import { createReleaseRequestHandler } from './commands/create/createReleaseRequestHandler';
 import ConfigHelper from './utils/ConfigHelper';
 
 export async function releaseRequestHandler(
   req: SlackExpressRequest,
-  res: Response
+  res: Response,
 ) {
   const { channel_id, text } = req.body as SlackSlashCommandResponse;
 
+  const command = text?.split(' ')?.[1];
+
+  // Before the check below: this command is how a channel gets set up.
+  if (command === 'config') {
+    return configReleaseRequestHandler(req, res);
+  }
+
   if (!(await ConfigHelper.hasChannelReleaseConfigs(channel_id))) {
+    // A configuration that ConfigHelper leaves out names a release manager
+    // that is not installed.
+    const [unusableReleaseConfig] =
+      await getReleaseConfigsByChannelId(channel_id);
+
     res.send(
-      `The release command cannot be used in this channel because it has not been set up (or not correctly) in the config file, please follow the <${HOMER_GIT_URL}#configure-homer-to-release-a-gitlab-project|corresponding documentation> :homer-donut:`
+      unusableReleaseConfig === undefined
+        ? 'The release command cannot be used in this channel because no project is released from it. Set one up with `/homer release config` :homer-donut:'
+        : `The release manager \`${unusableReleaseConfig.releaseManager}\` of project \`${getProjectName(
+            unusableReleaseConfig,
+          )}\` is not installed. Change it with \`/homer release config\` :homer-stressed:`,
     );
     return;
   }
-
-  const command = text?.split(' ')?.[1];
 
   switch (command) {
     case 'cancel':

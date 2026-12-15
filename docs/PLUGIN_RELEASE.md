@@ -11,23 +11,27 @@ You can create a project containing a `plugins/release` directory which will con
    - Navigate to the `plugins/release` directory in your Homer project.
    - Create `myOwnReleaseManager.js` and implement the logic(for now the types are not available as a standalone package but you can have the interface [here](../src/release/typings/ReleaseManager.ts)).
    - You have an implementation example with [defaultReleaseManager](../plugins/release/defaultReleaseManager.ts)
+   - The file name is the name of the release manager. Use letters, digits, `_` and `-` only: Homer ignores a file with another dot in its name, such as `myOwnReleaseManager.test.js`.
+   - The default export must have `getReleaseStateUpdate` and `isReadyToRelease`. A plain JavaScript file must be a CommonJS module that sets `__esModule`, as the [example](../examples/deploy/pugins/release/myReleaseManager.js) does. Homer does not list a file that does not have this shape.
 
-2. **Register the Plugin**
-   - If you have a project which needs the custom release manager, declare the project in the configuration [file](../config/homer/projects.json)
-   - Add an entry for your project (the name of the release manager must correspond to its file name).
-     ```json
-     {
-       "description": "project_example",
-       "notificationChannelIds": ["C0XXXXXXXXX"],
-       "projectId": 1234,
-       "releaseChannelId": "C0XXXXXXXXX",
-       "releaseManager": "myOwnReleaseManager",
-       "releaseTagManager": "stableDateReleaseTagManager"
-     }
+2. **Declare the providers**
+   - Add `providers` to the release manager: the list of the providers whose projects it can release.
+     ```js
+     const myOwnReleaseManager = {
+       getReleaseStateUpdate,
+       isReadyToRelease,
+       providers: ['gitlab'],
+     };
      ```
+   - The values are `gitlab` and `github`.
+   - The release configuration modal offers a release manager only for the providers that it declares. A release manager that declares none is offered for no new configuration. A project that already uses it is released as before.
 
-3. **Deploy**
-   - Build the plugins and config with Homer project before deploying the application.
+3. **Use the Release Manager for a Project**
+   - In Slack, run `/homer release config`.
+   - Create the configuration of the project, or open it, and choose your release manager in the `Release manager` field.
+
+4. **Deploy**
+   - Build the plugins with Homer project before deploying the application.
 
 ## Conclusion
 

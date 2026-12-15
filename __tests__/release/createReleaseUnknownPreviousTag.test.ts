@@ -13,6 +13,7 @@ import { releaseFixture } from '../__fixtures__/releaseFixture';
 import { tagFixture } from '../__fixtures__/tagFixture';
 import { getSlackHeaders } from '../utils/getSlackHeaders';
 import { mockGitlabCall } from '../utils/mockGitlabCall';
+import { seedReleaseConfigs } from '../utils/seedReleaseConfigs';
 
 const RELEASE_TAG_NAME = 'stable-19700101-0100';
 const UNKNOWN_TAG_NAME = 'stable-20260903-1111';
@@ -50,7 +51,8 @@ function buildSubmissionPayload(previousReleaseTagName: string) {
 describe('release > createRelease with a previous tag missing from the project', () => {
   let releaseConfig: ProjectReleaseConfig;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    await seedReleaseConfigs();
     releaseConfig = await ConfigHelper.getProjectReleaseConfig(
       projectFixture.id,
     );

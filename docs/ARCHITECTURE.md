@@ -217,12 +217,16 @@ The most stateful part of the system.
 
 ### Configuration
 
-`config/homer/projects.json`, validated by Ajv in `src/release/utils/configBuilder.ts`. Each project entry maps to a `ProjectReleaseConfig`:
+The `ReleaseConfigs` table, one row per project, keyed by provider and project id. Users write it from Slack with `/homer release config` (`src/release/commands/config/`). `ConfigHelper` (`src/release/utils/ConfigHelper.ts`) reads the table on each call, with no cache, and maps each row to a `ProjectReleaseConfig`:
 
-- `projectId`, `releaseChannelId`, `notificationChannelIds[]`
-- `releaseManager` (string → resolved via `ReleasePluginManager`)
+- `projectId`, `provider`, `releaseChannelId`, `notificationChannelIds[]`
+- `releaseManager` (string → resolved via `ReleasePluginManager.findReleaseManager`, only among the installed plugins)
 - `releaseTagManager` (one of `semantic | federation | stableDate`)
-- `hasReleasePipeline?`
+- `hasReleasePipeline`
+
+A row whose release manager is not installed is left out, and does not affect the other projects.
+
+`config/homer/projects.json` is the configuration of the versions before 4. `src/release/utils/importReleaseConfigs.ts` validates it with Ajv and copies it into the table at start, only when the table is empty.
 
 ### Plugin system
 
@@ -232,8 +236,12 @@ classDiagram
       -Map releaseManagers
       -Map releaseTagManagers
       +loadReleaseManagerPlugin(path)
+      +listInstalledReleaseManagers()
+      +listReleaseManagersOf(provider)
+      +findReleaseManager(name)
       +getReleaseManager(name)
       +getReleaseTagManager(name)
+      +listReleaseTagManagers()
     }
     class ReleaseManager {
       <<interface>>
@@ -243,6 +251,7 @@ classDiagram
       +filterChangelog()?
       +filterReleasesToClean()?
       +blockActionsHandler()?
+      +providers?
     }
     class ReleaseTagManager {
       <<interface>>
@@ -405,8 +414,11 @@ flowchart LR
     CFG --> GL[gitlab.url / token / secret]
     CFG --> SK[slack.signingSecret / accessToken<br/>emailDomains / supportChannel<br/>channelNotificationThreshold]
     CFG --> TKT[ticketManagementUrlPattern]
-    JSON[config/homer/projects.json] --> CB[configBuilder + Ajv]
-    CB --> PRC[ProjectReleaseConfig list]
+    JSON[config/homer/projects.json] -->|one time, at start| IMP[importReleaseConfigs + Ajv]
+    IMP --> RC[(ReleaseConfigs table)]
+    SLACK[/homer release config/] --> RC
+    RC --> CH[ConfigHelper]
+    CH --> PRC[ProjectReleaseConfig]
     PM[ReleasePluginManager] --> PRC
 ```
 

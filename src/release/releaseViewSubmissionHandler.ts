@@ -5,6 +5,8 @@ import { getProvider } from '@/core/services/providers/ProviderFactory';
 import { slackBotWebClient } from '@/core/services/slack';
 import type { ModalViewSubmissionPayload } from '@/core/typings/ModalViewSubmissionPayload';
 import { parseProjectRef } from '@/core/utils/projectRef';
+import { submitReleaseConfig } from './commands/config/submitReleaseConfig';
+import { RELEASE_CONFIG_MODAL_CALLBACK_ID } from './commands/config/viewBuilders/buildReleaseConfigModalView';
 import { createRelease } from './commands/create/utils/createRelease';
 import { buildReleaseModalView } from './commands/create/viewBuilders/buildReleaseModalView';
 
@@ -48,6 +50,10 @@ export async function releaseViewSubmissionHandler(
       }
       break;
     }
+
+    case RELEASE_CONFIG_MODAL_CALLBACK_ID:
+      await submitReleaseConfig(res, payload);
+      break;
 
     case 'release-changelog-modal': {
       res.sendStatus(HTTP_STATUS_NO_CONTENT);

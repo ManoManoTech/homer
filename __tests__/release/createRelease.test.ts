@@ -24,11 +24,13 @@ import { releaseFixture } from '../__fixtures__/releaseFixture';
 import { tagFixture } from '../__fixtures__/tagFixture';
 import { getSlackHeaders } from '../utils/getSlackHeaders';
 import { mockGitlabCall } from '../utils/mockGitlabCall';
+import { seedReleaseConfigs } from '../utils/seedReleaseConfigs';
 import { waitFor } from '../utils/waitFor';
 
 describe('release > createRelease', () => {
   let releaseConfig: ProjectReleaseConfig;
-  beforeAll(async () => {
+  beforeEach(async () => {
+    await seedReleaseConfigs();
     releaseConfig = await ConfigHelper.getProjectReleaseConfig(
       projectFixture.id,
     );
@@ -866,7 +868,7 @@ wait for them and start the release automatically (<${pipelineFixture.web_url}|p
     // Then
     expect(response.status).toEqual(HTTP_STATUS_OK);
     expect(response.text).toMatch(
-      'The release command cannot be used in this channel because it has not been set up (or not correctly) in the config file, please follow the <https://github.com/ManoManoTech/homer/#configure-homer-to-release-a-gitlab-project|corresponding documentation> :homer-donut:',
+      'The release command cannot be used in this channel because no project is released from it. Set one up with `/homer release config` :homer-donut:',
     );
   });
 });

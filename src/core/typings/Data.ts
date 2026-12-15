@@ -39,6 +39,27 @@ export interface DataReleaseInternal
   successfulDeployments: string; // stored as json
 }
 
+export interface DataReleaseConfig {
+  /** Slack user id, or `projects.json` for a configuration imported from it. */
+  createdBy: string;
+  description?: string | null;
+  hasReleasePipeline: boolean;
+  notificationChannelIds: string[];
+  projectId: number;
+  /** `group/project` or `owner/name` at the last save: a label, not a key. */
+  projectPath?: string | null;
+  provider: ProviderType;
+  releaseChannelId: string;
+  releaseManager: string;
+  releaseTagManager?: string | null;
+  updatedBy: string;
+}
+
+export interface DataReleaseConfigInternal
+  extends Omit<DataReleaseConfig, 'notificationChannelIds'> {
+  notificationChannelIds: string; // stored as json
+}
+
 export interface DataReview {
   channelId: string;
   mergeRequestIid: number;

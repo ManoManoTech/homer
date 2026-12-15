@@ -44,6 +44,7 @@ async function isReadyToRelease(
 const githubReleaseManager: ReleaseManager = {
   getReleaseStateUpdate: defaultReleaseManager.getReleaseStateUpdate,
   isReadyToRelease,
+  providers: ['github'],
 };
 
 export default githubReleaseManager;

@@ -18,6 +18,7 @@ import { getReleaseCanceledMessageFixture } from '@root/__tests__/__fixtures__/r
 import { slackUserFixture } from '@root/__tests__/__fixtures__/slackUserFixture';
 import { getSlackHeaders } from '@root/__tests__/utils/getSlackHeaders';
 import { mockGitlabCall } from '@root/__tests__/utils/mockGitlabCall';
+import { seedReleaseConfigs } from '@root/__tests__/utils/seedReleaseConfigs';
 
 const initialMockRelease: DataRelease = {
   description:
@@ -38,6 +39,10 @@ const initialMockRelease: DataRelease = {
   ],
   tagName: releaseFixture.tag_name,
 };
+
+beforeEach(async () => {
+  await seedReleaseConfigs();
+});
 
 describe('release > cancelRelease', () => {
   beforeEach(() => {
