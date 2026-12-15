@@ -1104,6 +1104,23 @@ Changed after the review of the pull request:
   answer to Slack, so a renamed project gets its new name. The new path alone
   is not a change by the user and is not announced.
 
+Changed after the second review of the pull request (2026-12-15):
+
+- The import no longer depends on an empty table. Homer records it in a new
+  `ReleaseConfigImports` table and runs it one time. Before, users who removed
+  every configuration got the file imported again at the next start. A project
+  that already has a configuration keeps it. The table is temporary: it goes
+  away with the import and the file, in the next major version.
+- Homer loads every installed release manager at its start. A release manager
+  that calls another one through `getReleaseManager` could get nothing after a
+  restart.
+- A typed project is taken only from its exact path or its numeric id. A
+  single search result with another path was taken before.
+- The configuration modal shows a sentence when it cannot be built. It stayed
+  on its loader before.
+- The API routes answer 503 until the start is complete, so that no request
+  reads the release configurations before the import.
+
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
 path with the search call that Homer uses.

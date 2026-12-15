@@ -10,6 +10,7 @@ export const HASH_CONFLICT_SLACK_ERROR = 'hash_conflict';
 export const HOMER_GIT_URL = `https://github.com/ManoManoTech/homer/`;
 export const HTTP_STATUS_NO_CONTENT = 204;
 export const HTTP_STATUS_OK = 200;
+export const HTTP_STATUS_SERVICE_UNAVAILABLE = 503;
 export const IS_ARCHIVED_SLACK_ERROR = 'is_archived';
 export const MERGE_REQUEST_CLOSE_STATES: GitlabMergeRequestState[] = [
   'closed',
