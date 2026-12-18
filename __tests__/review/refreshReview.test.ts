@@ -7,6 +7,7 @@ import { githubPullRequestFixture } from '../__fixtures__/github/pullRequestFixt
 import { githubRepositoryFixture } from '../__fixtures__/github/repositoryFixture';
 import { mergeRequestDetailsFixture } from '../__fixtures__/mergeRequestDetailsFixture';
 import { mergeRequestFixture } from '../__fixtures__/mergeRequestFixture';
+import { reviewMessageUpdateFixture } from '../__fixtures__/reviewMessage';
 import { getSlackHeaders } from '../utils/getSlackHeaders';
 import { mockBuildReviewMessageCalls } from '../utils/mockBuildReviewMessageCalls';
 import { mockGithubReviewMessageCalls } from '../utils/mockGithubReviewMessageCalls';
@@ -62,6 +63,7 @@ describe('review > refreshReview', () => {
   });
 
   it('should refresh the review message and keep it in DB when MR is merged', async () => {
+    const { title, web_url } = mergeRequestDetailsFixture;
     mockBuildReviewMessageCalls();
     mockGitlabCall(`/projects/${projectId}/merge_requests/${mergeRequestIid}`, {
       ...mergeRequestDetailsFixture,
@@ -78,11 +80,26 @@ describe('review > refreshReview', () => {
 
     const { hasModelEntry } = (await import('sequelize')) as any;
     expect(response.status).toEqual(HTTP_STATUS_OK);
-    expect(slackBotWebClient.chat.update).toHaveBeenCalled();
+    expect(slackBotWebClient.chat.update).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        blocks: expect.arrayContaining([
+          expect.objectContaining({
+            text: {
+              type: 'mrkdwn',
+              text: `*<${web_url}|~${title}~ (merged)>*`,
+            },
+          }),
+        ]),
+        channel: channelId,
+        text: `~${title}~ ${web_url} (merged)`,
+        ts,
+      }),
+    );
     expect(slackBotWebClient.chat.postEphemeral).toHaveBeenNthCalledWith(1, {
       channel: channelId,
       user: userId,
-      text: expect.stringContaining(permalink),
+      text: `Review message refreshed :homer-happy: ${permalink}`,
     });
     expect(
       await hasModelEntry('Review', { channelId, mergeRequestIid, ts }),
@@ -102,15 +119,42 @@ describe('review > refreshReview', () => {
 
     const { hasModelEntry } = (await import('sequelize')) as any;
     expect(response.status).toEqual(HTTP_STATUS_OK);
-    expect(slackBotWebClient.chat.update).toHaveBeenCalled();
+    expect(slackBotWebClient.chat.update).toHaveBeenNthCalledWith(
+      1,
+      reviewMessageUpdateFixture,
+    );
     expect(slackBotWebClient.chat.postEphemeral).toHaveBeenNthCalledWith(1, {
       channel: channelId,
       user: userId,
-      text: expect.stringContaining(permalink),
+      text: `Review message refreshed :homer-happy: ${permalink}`,
     });
     expect(
       await hasModelEntry('Review', { channelId, mergeRequestIid, ts }),
     ).toEqual(true);
+  });
+
+  it('should refresh the review message even when its permalink cannot be fetched', async () => {
+    mockBuildReviewMessageCalls();
+    (slackBotWebClient.chat.getPermalink as jest.Mock).mockRejectedValue(
+      new Error('channel_not_found'),
+    );
+    const body = buildBody();
+
+    const response = await request(app)
+      .post('/api/v1/homer/interactive')
+      .set(getSlackHeaders(body))
+      .send(body);
+
+    expect(response.status).toEqual(HTTP_STATUS_OK);
+    expect(slackBotWebClient.chat.update).toHaveBeenNthCalledWith(
+      1,
+      reviewMessageUpdateFixture,
+    );
+    expect(slackBotWebClient.chat.postEphemeral).toHaveBeenNthCalledWith(1, {
+      channel: channelId,
+      user: userId,
+      text: 'Review message refreshed :homer-happy:',
+    });
   });
 
   it('should refresh the review message of a GitHub pull request', async () => {
@@ -137,7 +181,7 @@ describe('review > refreshReview', () => {
     expect(slackBotWebClient.chat.postEphemeral).toHaveBeenNthCalledWith(1, {
       channel: channelId,
       user: userId,
-      text: expect.stringContaining(permalink),
+      text: `Review message refreshed :homer-happy: ${permalink}`,
     });
   });
 });

@@ -30,7 +30,14 @@ export async function refreshReview(
 
   const [reviewMessage, permalink] = await Promise.all([
     buildReviewMessage(channel.id, provider, projectId, mergeRequestIid, ts),
-    getPermalink(channel.id, ts),
+    // The link only decorates the confirmation: it must not block the refresh.
+    getPermalink(channel.id, ts).catch((error: unknown) => {
+      logger.warn(
+        { error, channelId: channel.id, ts },
+        'Could not fetch the permalink of a refreshed review message',
+      );
+      return undefined;
+    }),
   ]);
 
   await slackBotWebClient.chat.update(reviewMessage);
@@ -38,6 +45,9 @@ export async function refreshReview(
   await slackBotWebClient.chat.postEphemeral({
     channel: channel.id,
     user: user.id,
-    text: `Review message refreshed :homer-happy: ${permalink}`,
+    text:
+      permalink === undefined
+        ? 'Review message refreshed :homer-happy:'
+        : `Review message refreshed :homer-happy: ${permalink}`,
   });
 }
