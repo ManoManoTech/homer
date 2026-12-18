@@ -9,6 +9,13 @@ exports[`buildReviewMessage renders the closed merge request payload 1`] = `
         "options": [
           {
             "text": {
+              "text": "Refresh",
+              "type": "plain_text",
+            },
+            "value": "review-refresh~~1148~~1",
+          },
+          {
+            "text": {
               "text": "Create a pipeline",
               "type": "plain_text",
             },
@@ -104,6 +111,13 @@ exports[`buildReviewMessage renders the fully-approved payload (no approvals lef
       "accessory": {
         "action_id": "review-message-actions",
         "options": [
+          {
+            "text": {
+              "text": "Refresh",
+              "type": "plain_text",
+            },
+            "value": "review-refresh~~1148~~1",
+          },
           {
             "text": {
               "text": "Create a pipeline",
@@ -203,6 +217,13 @@ exports[`buildReviewMessage renders the merged merge request payload 1`] = `
         "options": [
           {
             "text": {
+              "text": "Refresh",
+              "type": "plain_text",
+            },
+            "value": "review-refresh~~1148~~1",
+          },
+          {
+            "text": {
               "text": "Create a pipeline",
               "type": "plain_text",
             },
@@ -300,6 +321,13 @@ exports[`buildReviewMessage renders the post payload for an open merge request 1
         "options": [
           {
             "text": {
+              "text": "Refresh",
+              "type": "plain_text",
+            },
+            "value": "review-refresh~~1148~~1",
+          },
+          {
+            "text": {
               "text": "Create a pipeline",
               "type": "plain_text",
             },
@@ -395,6 +423,13 @@ exports[`buildReviewMessage renders the update payload (with ts) for an open mer
       "accessory": {
         "action_id": "review-message-actions",
         "options": [
+          {
+            "text": {
+              "text": "Refresh",
+              "type": "plain_text",
+            },
+            "value": "review-refresh~~1148~~1",
+          },
           {
             "text": {
               "text": "Create a pipeline",
