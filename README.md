@@ -388,15 +388,15 @@ In the modal:
 
 A configuration has these fields:
 
-| Field                    | Value                                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| Project                  | The id of the project, or its path (`group/project`, `owner/name`). It cannot change after the creation.                        |
-| Release manager          | One of the installed release managers that support the provider of the project.                                                 |
-| Release tag manager      | `semanticReleaseTagManager`, `federationReleaseTagManager` or `stableDateReleaseTagManager`.                                    |
-| Release channel id       | The id of the channel where `/homer release` creates the releases of the project. Find it at the bottom of the channel details. |
-| Notification channel ids | The ids of the channels that receive the deployment messages, separated by commas.                                              |
-| Options                  | Whether the project has a release pipeline.                                                                                     |
-| Description              | Free text.                                                                                                                      |
+| Field                 | Value                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| Project               | The id of the project, or its path (`group/project`, `owner/name`). It cannot change after the creation. |
+| Release manager       | One of the installed release managers that support the provider of the project.                          |
+| Release tag manager   | `semanticReleaseTagManager`, `federationReleaseTagManager` or `stableDateReleaseTagManager`.             |
+| Release channel       | The channel where `/homer release` creates the releases of the project.                                  |
+| Notification channels | The channels that receive the deployment messages.                                                       |
+| Options               | Whether the project has a release pipeline.                                                              |
+| Description           | Free text.                                                                                               |
 
 Things to know:
 
@@ -405,6 +405,8 @@ Things to know:
   notification channels of the project, the old ones and the new ones.
 - Homer must be a member of these channels. If it cannot post in one, it tells
   the user in a direct message, and keeps the configuration.
+- Slack offers only the channels that the user can see. To choose a private
+  channel, the user must be a member of it.
 - While a release of a project is in progress, Homer refuses to change its
   release manager or its release channel, and refuses to remove its
   configuration. End or cancel the release first.

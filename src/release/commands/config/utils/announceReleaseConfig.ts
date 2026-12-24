@@ -155,7 +155,7 @@ async function announce(
         releaseConfig,
       )}\` is ${outcome}, but Homer could not post in ${mentionChannels(
         unreachedChannelIds,
-      )}. Check that the id is right and that Homer is a member of the channel.`,
+      )}. Check that Homer is a member of the channel.`,
     });
   } catch (error) {
     logger.error(error, 'Could not notify the unreached channels');

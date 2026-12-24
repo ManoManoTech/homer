@@ -1,4 +1,9 @@
-import type { KnownBlock, ModalView, PlainTextOption } from '@slack/web-api';
+import type {
+  ConversationsSelect,
+  KnownBlock,
+  ModalView,
+  PlainTextOption,
+} from '@slack/web-api';
 import { CONFIG } from '@/config';
 import ReleasePluginManager from '@/core/pluginManager/ReleasePluginManager';
 import {
@@ -9,6 +14,7 @@ import type { DataReleaseConfig } from '@/core/typings/Data';
 import type { ProviderType } from '@/core/typings/Provider';
 import { formatProjectRef, parseProjectRef } from '@/core/utils/projectRef';
 import { SLACK_OPTION_TEXT_MAX_LENGTH } from '@/core/utils/truncateProjectPath';
+import { isChannelId } from '../utils/isChannelId';
 import {
   getProjectName,
   listAvailableProviders,
@@ -20,6 +26,11 @@ import {
 } from '../utils/searchReleaseConfigOptions';
 
 export const RELEASE_CONFIG_MODAL_CALLBACK_ID = 'release-config-modal';
+
+/** Keeps the direct messages out of the two channel fields. */
+const CHANNEL_FILTER: ConversationsSelect['filter'] = {
+  include: ['public', 'private'],
+};
 
 /**
  * What the modal shows. It travels in the `private_metadata` of the view.
@@ -153,7 +164,11 @@ export async function buildReleaseConfigModalView(
   const formBlocks = await buildFormBlocks(
     `new-${newConfigurationProvider}`,
     newConfigurationProvider,
-    { hasReleasePipeline: true, releaseChannelId: channelId },
+    {
+      hasReleasePipeline: true,
+      // The command can be run in a direct message, which the field refuses.
+      releaseChannelId: isChannelId(channelId) ? channelId : undefined,
+    },
   );
 
   view.title.text = 'New release config';
@@ -411,36 +426,38 @@ async function buildFormBlocks(
     {
       type: 'input',
       block_id: `release-config-release-channel-block-${blockIdSuffix}`,
-      label: { type: 'plain_text', text: 'Release channel id' },
+      label: { type: 'plain_text', text: 'Release channel' },
       hint: {
         type: 'plain_text',
         // A new form starts with the channel of the command: said here, or a
         // project is set up in the wrong channel without anyone noticing.
         text:
-          projectId === undefined
+          projectId === undefined && releaseChannelId !== undefined
             ? 'Filled with the channel you are in. Change it if the project is released from another channel.'
-            : 'The channel where the project is released, for example C0123ABCD.',
+            : 'The channel where the project is released.',
       },
       element: {
-        type: 'plain_text_input',
+        type: 'conversations_select',
         action_id: 'release-config-release-channel-input',
-        initial_value: releaseChannelId,
+        filter: CHANNEL_FILTER,
+        initial_conversation: releaseChannelId,
       },
     },
     {
       type: 'input',
       block_id: `release-config-notification-channels-block-${blockIdSuffix}`,
-      label: { type: 'plain_text', text: 'Notification channel ids' },
+      label: { type: 'plain_text', text: 'Notification channels' },
       optional: true,
       hint: {
         type: 'plain_text',
-        text: 'Channels that get the deployment messages. Separate the ids with commas.',
+        text: 'Channels that get the deployment messages.',
       },
       element: {
-        type: 'plain_text_input',
+        type: 'multi_conversations_select',
         action_id: 'release-config-notification-channels-input',
+        filter: CHANNEL_FILTER,
         ...(notificationChannelIds.length > 0 && {
-          initial_value: notificationChannelIds.join(', '),
+          initial_conversations: notificationChannelIds,
         }),
       },
     },

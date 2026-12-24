@@ -1121,6 +1121,21 @@ Changed after the second review of the pull request (2026-12-15):
 - The API routes answer 503 until the start is complete, so that no request
   reads the release configurations before the import.
 
+Changed on 2026-12-24:
+
+- The release channel and the notification channels are chosen in Slack
+  channel pickers, not typed (sections 3.2 and 6). Slack fills the lists and
+  gives the ids. Homer still does not check before the save that it is a
+  member of the channels.
+- A new configuration opened from a direct message starts with no release
+  channel: the picker offers channels only.
+- The submit of a modal that Homer 3.1.0 opened, with typed ids, is refused.
+  Its notification channels would be read as none, and removed.
+- Not tried in Slack: what a picker does with a configured channel that the
+  user cannot see, or that is archived. Slack's documentation does not say it.
+  If the picker leaves the channel out, a save removes it, and the
+  announcement names it.
+
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
 path with the search call that Homer uses.
