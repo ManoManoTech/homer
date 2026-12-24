@@ -2,7 +2,6 @@ import type { Response } from 'express';
 import { HTTP_STATUS_NO_CONTENT } from '@/constants';
 import { getReleaseConfig } from '@/core/services/data';
 import { isGithubConfigured } from '@/core/services/github';
-import { logger } from '@/core/services/logger';
 import { escapeText, slackBotWebClient } from '@/core/services/slack';
 import type { ProviderType } from '@/core/typings/Provider';
 import type {
@@ -11,8 +10,8 @@ import type {
 } from '@/core/typings/SlackSlashCommand';
 import { formatProjectRef } from '@/core/utils/projectRef';
 import { findProject } from './utils/findProject';
+import { updateReleaseConfigModal } from './utils/updateReleaseConfigModal';
 import {
-  buildReleaseConfigModalErrorView,
   buildReleaseConfigModalLoadingView,
   buildReleaseConfigModalView,
 } from './viewBuilders/buildReleaseConfigModalView';
@@ -53,25 +52,11 @@ export async function configReleaseRequestHandler(
   if (!loadingView.view?.id) {
     return;
   }
-  const viewId = loadingView.view.id;
-
-  try {
-    await slackBotWebClient.views.update({
-      view_id: viewId,
-      view:
-        provider === undefined
-          ? await buildReleaseConfigModalView({ channelId: channel_id })
-          : await buildViewOfProject(channel_id, provider, query),
-    });
-  } catch (error) {
-    // The command is answered already: without this, the user keeps a modal
-    // that loads for ever.
-    logger.error(error, 'Cannot build the release configuration modal.');
-    await slackBotWebClient.views.update({
-      view_id: viewId,
-      view: buildReleaseConfigModalErrorView(),
-    });
-  }
+  await updateReleaseConfigModal(loadingView.view.id, () =>
+    provider === undefined
+      ? buildReleaseConfigModalView({ channelId: channel_id })
+      : buildViewOfProject(channel_id, provider, query),
+  );
 }
 
 function isProvider(word: string): word is ProviderType {

@@ -504,6 +504,21 @@ describe('release > configuration modal', () => {
         githubBlockIds.filter((blockId) => gitlabBlockIds.includes(blockId)),
       ).toEqual([]);
     });
+
+    it('shows a sentence in place of the form when Slack refuses the form', async () => {
+      const firstView = await openModal();
+      (slackBotWebClient.views.update as jest.Mock).mockRejectedValueOnce(
+        new Error('invalid_arguments'),
+      );
+
+      await clickNewConfiguration('gitlab', firstView);
+
+      await waitFor(() =>
+        expect(textOf(lastUpdatedView(), 'release-config-error-block')).toEqual(
+          'Homer could not load the release configurations :homer-stressed: Try again later.',
+        ),
+      );
+    });
   });
 
   describe('submitted as a new configuration', () => {
@@ -735,6 +750,18 @@ describe('release > configuration modal', () => {
       ]);
     });
 
+    it('stores a private channel whose id starts with G', async () => {
+      const response = await submitNewConfiguration({
+        notificationChannelIds: ['G2'],
+        releaseChannelId: 'G1',
+      });
+
+      expect(response.status).toEqual(204);
+      expect(await getReleaseConfig(projectFixture.id, 'gitlab')).toMatchObject(
+        { notificationChannelIds: ['G2'], releaseChannelId: 'G1' },
+      );
+    });
+
     it('stores nothing when a field is refused', async () => {
       await submitNewConfiguration({ releaseChannelId: 'nope' });
 
@@ -801,7 +828,7 @@ describe('release > configuration modal', () => {
       expect(
         postedMessages().find(({ channel }) => channel === 'U1')?.text,
       ).toEqual(
-        'The release configuration of project `diaspora/diaspora-project-site` is saved, but Homer could not post in <#C2>. Check that Homer is a member of the channel.',
+        'The release configuration of project `diaspora/diaspora-project-site` is saved, but Homer could not post in <#C2>. Check that the channel is not archived and, if it is private, that Homer is a member of it.',
       );
       expect(await getReleaseConfig(projectFixture.id, 'gitlab')).toBeDefined();
     });
@@ -1002,6 +1029,62 @@ describe('release > configuration modal', () => {
       expect(
         changeBlockIds.filter((blockId) => newBlockIds.includes(blockId)),
       ).toEqual([]);
+    });
+
+    it('gives its inputs other block ids when a second configuration is loaded, so that Slack does not keep the channels of the first one', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({
+          notificationChannelIds: ['C7'],
+          projectId: 7,
+          releaseChannelId: CHANNEL_ID,
+        }),
+      );
+      const firstForm = await loadFromList();
+      const secondForm = await sendBlockAction(
+        {
+          action_id: 'release-config-load-action',
+          selected_option: { value: '7' },
+        },
+        firstForm,
+      );
+      const firstBlockIds = inputBlocksOf(firstForm).map(
+        ({ block_id }) => block_id,
+      );
+      const secondBlockIds = inputBlocksOf(secondForm).map(
+        ({ block_id }) => block_id,
+      );
+
+      expect(secondBlockIds).toHaveLength(6);
+      expect(
+        secondBlockIds.filter((blockId) => firstBlockIds.includes(blockId)),
+      ).toEqual([]);
+      expect(
+        elementOf<MultiConversationsSelect>(
+          secondForm,
+          'release-config-notification-channels-block',
+        ).initial_conversations,
+      ).toEqual(['C7']);
+    });
+
+    it('shows a sentence in place of the form when Slack refuses the form', async () => {
+      const firstView = await openModal();
+      (slackBotWebClient.views.update as jest.Mock).mockRejectedValueOnce(
+        new Error('invalid_arguments'),
+      );
+
+      await sendBlockAction(
+        {
+          action_id: 'release-config-load-action',
+          selected_option: { value: `${projectFixture.id}` },
+        },
+        firstView,
+      );
+
+      await waitFor(() =>
+        expect(textOf(lastUpdatedView(), 'release-config-error-block')).toEqual(
+          'Homer could not load the release configurations :homer-stressed: Try again later.',
+        ),
+      );
     });
 
     it('opens on the configuration of the project given by id in the command', async () => {

@@ -1,7 +1,7 @@
-import { slackBotWebClient } from '@/core/services/slack';
 import type { BlockActionsPayload } from '@/core/typings/BlockActionPayload';
 import type { ProviderType } from '@/core/typings/Provider';
 import type { StaticSelectAction } from '@/core/typings/StaticSelectAction';
+import { updateReleaseConfigModal } from './utils/updateReleaseConfigModal';
 import {
   buildReleaseConfigModalView,
   parseReleaseConfigModalState,
@@ -13,13 +13,12 @@ export async function showNewReleaseConfigForm(
 ): Promise<void> {
   const { channelId } = parseReleaseConfigModalState(view.private_metadata);
 
-  await slackBotWebClient.views.update({
-    view_id: view.id,
-    view: await buildReleaseConfigModalView({
+  await updateReleaseConfigModal(view.id, () =>
+    buildReleaseConfigModalView({
       channelId,
       newConfigurationProvider: provider,
     }),
-  });
+  );
 }
 
 export async function showLoadedReleaseConfigForm(
@@ -28,11 +27,10 @@ export async function showLoadedReleaseConfigForm(
 ): Promise<void> {
   const { channelId } = parseReleaseConfigModalState(view.private_metadata);
 
-  await slackBotWebClient.views.update({
-    view_id: view.id,
-    view: await buildReleaseConfigModalView({
+  await updateReleaseConfigModal(view.id, () =>
+    buildReleaseConfigModalView({
       channelId,
       projectRef: action.selected_option.value,
     }),
-  });
+  );
 }

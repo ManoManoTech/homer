@@ -1131,10 +1131,17 @@ Changed on 2026-12-24:
   channel: the picker offers channels only.
 - The submit of a modal that Homer 3.1.0 opened, with typed ids, is refused.
   Its notification channels would be read as none, and removed.
-- Not tried in Slack: what a picker does with a configured channel that the
-  user cannot see, or that is archived. Slack's documentation does not say it.
-  If the picker leaves the channel out, a save removes it, and the
-  announcement names it.
+- When Slack refuses the form, the modal shows a sentence. Nothing happened
+  after the click before.
+- Tried in Slack: a new configuration, a change that adds a private channel to
+  the notification channels, and a removal. The form of the change opens with
+  the saved channels.
+- Not tried in Slack: a private release channel, and what a picker does with a
+  channel that it cannot offer. This is a channel that the user cannot see, an
+  archived channel, or a group direct message. Slack's documentation does not
+  say it. If the picker leaves out a notification channel, a save removes it,
+  and the announcement names it. If the picker leaves out the release channel,
+  the user must choose another one before any save.
 
 Not proven in a real Slack workspace when this section was written: the four
 behaviours of section 3.2, and whether GitLab finds a project from its full
