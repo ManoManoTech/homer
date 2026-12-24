@@ -2,8 +2,10 @@ import type {
   ActionsBlock,
   Button,
   Checkboxes,
+  ConversationsSelect,
   InputBlock,
   ModalView,
+  MultiConversationsSelect,
   PlainTextInput,
   SectionBlock,
   StaticSelect,
@@ -34,8 +36,8 @@ function lastUpdatedView(): ModalView {
   return calls[calls.length - 1][0].view as ModalView;
 }
 
-async function sendCommand(text: string) {
-  const body = { channel_id: CHANNEL_ID, text, trigger_id: 'triggerId' };
+async function sendCommand(text: string, channelId = CHANNEL_ID) {
+  const body = { channel_id: channelId, text, trigger_id: 'triggerId' };
 
   return request(app)
     .post('/api/v1/homer/command')
@@ -57,8 +59,11 @@ async function viewUpdatedBy(send: () => Promise<unknown>): Promise<ModalView> {
   return lastUpdatedView();
 }
 
-async function openModal(text = 'release config'): Promise<ModalView> {
-  return viewUpdatedBy(() => sendCommand(text));
+async function openModal(
+  text = 'release config',
+  channelId = CHANNEL_ID,
+): Promise<ModalView> {
+  return viewUpdatedBy(() => sendCommand(text, channelId));
 }
 
 async function sendBlockAction(
@@ -117,7 +122,9 @@ function optionValuesOf(select: StaticSelect): string[] {
 interface SubmittedForm {
   description?: string;
   hasReleasePipeline?: boolean;
-  notificationChannelIds?: string;
+  /** The channel ids are typed, as in a modal of Homer 3.1.0. */
+  hasTypedChannels?: boolean;
+  notificationChannelIds?: string[];
   project?: string;
   releaseChannelId?: string;
   releaseManager?: string;
@@ -140,7 +147,8 @@ async function submitForm(
   const {
     description,
     hasReleasePipeline = true,
-    notificationChannelIds = 'C2, C3',
+    hasTypedChannels = false,
+    notificationChannelIds = ['C2', 'C3'],
     project,
     releaseChannelId = 'C1',
     releaseManager = 'defaultReleaseManager',
@@ -173,15 +181,14 @@ async function submitForm(
               },
             },
             [`release-config-release-channel-block-${blockIdSuffix}`]: {
-              'release-config-release-channel-input': {
-                value: releaseChannelId,
-              },
+              'release-config-release-channel-input': hasTypedChannels
+                ? { value: releaseChannelId }
+                : { selected_conversation: releaseChannelId },
             },
             [`release-config-notification-channels-block-${blockIdSuffix}`]: {
-              'release-config-notification-channels-input': {
-                value:
-                  notificationChannelIds === '' ? null : notificationChannelIds,
-              },
+              'release-config-notification-channels-input': hasTypedChannels
+                ? { value: notificationChannelIds.join(', ') }
+                : { selected_conversations: notificationChannelIds },
             },
             [`release-config-options-block-${blockIdSuffix}`]: {
               'release-config-options-input': {
@@ -364,8 +371,10 @@ describe('release > configuration modal', () => {
       const view = await clickNewConfiguration('gitlab', await openModal());
 
       expect(
-        elementOf<PlainTextInput>(view, 'release-config-release-channel-block')
-          .initial_value,
+        elementOf<ConversationsSelect>(
+          view,
+          'release-config-release-channel-block',
+        ).initial_conversation,
       ).toEqual(CHANNEL_ID);
     });
 
@@ -378,6 +387,57 @@ describe('release > configuration modal', () => {
       expect(block?.hint?.text).toEqual(
         'Filled with the channel you are in. Change it if the project is released from another channel.',
       );
+    });
+
+    it('leaves the release channel empty when the command is run in a direct message', async () => {
+      const view = await clickNewConfiguration(
+        'gitlab',
+        await openModal('release config', 'D0DIRECT'),
+      );
+      const block = inputBlocksOf(view).find(({ block_id }) =>
+        block_id?.startsWith('release-config-release-channel-block'),
+      );
+
+      expect(
+        (block?.element as ConversationsSelect).initial_conversation,
+      ).toBeUndefined();
+      expect(block?.hint?.text).toEqual(
+        'The channel where the project is released.',
+      );
+    });
+
+    it('selects no notification channel', async () => {
+      const view = await clickNewConfiguration('gitlab', await openModal());
+
+      expect(
+        elementOf<MultiConversationsSelect>(
+          view,
+          'release-config-notification-channels-block',
+        ).initial_conversations,
+      ).toBeUndefined();
+    });
+
+    it('offers the public and the private channels, and no direct message, in the two channel fields', async () => {
+      const view = await clickNewConfiguration('gitlab', await openModal());
+
+      expect(
+        elementOf<ConversationsSelect>(
+          view,
+          'release-config-release-channel-block',
+        ),
+      ).toMatchObject({
+        type: 'conversations_select',
+        filter: { include: ['public', 'private'] },
+      });
+      expect(
+        elementOf<MultiConversationsSelect>(
+          view,
+          'release-config-notification-channels-block',
+        ),
+      ).toMatchObject({
+        type: 'multi_conversations_select',
+        filter: { include: ['public', 'private'] },
+      });
     });
 
     it('offers only the release managers that declare GitLab for a GitLab project', async () => {
@@ -443,6 +503,21 @@ describe('release > configuration modal', () => {
       expect(
         githubBlockIds.filter((blockId) => gitlabBlockIds.includes(blockId)),
       ).toEqual([]);
+    });
+
+    it('shows a sentence in place of the form when Slack refuses the form', async () => {
+      const firstView = await openModal();
+      (slackBotWebClient.views.update as jest.Mock).mockRejectedValueOnce(
+        new Error('invalid_arguments'),
+      );
+
+      await clickNewConfiguration('gitlab', firstView);
+
+      await waitFor(() =>
+        expect(textOf(lastUpdatedView(), 'release-config-error-block')).toEqual(
+          'Homer could not load the release configurations :homer-stressed: Try again later.',
+        ),
+      );
     });
   });
 
@@ -510,7 +585,7 @@ describe('release > configuration modal', () => {
     });
 
     it('stores no notification channel when the field is empty', async () => {
-      await submitNewConfiguration({ notificationChannelIds: '' });
+      await submitNewConfiguration({ notificationChannelIds: [] });
 
       expect(
         (await getReleaseConfig(projectFixture.id, 'gitlab'))
@@ -642,25 +717,24 @@ describe('release > configuration modal', () => {
       });
     });
 
-    it('refuses a release channel that is not a channel id', async () => {
+    it('refuses a release channel that is a direct message', async () => {
       const response = await submitNewConfiguration({
-        releaseChannelId: '#releases',
+        releaseChannelId: 'D0DIRECT',
       });
 
       expect(response.body.errors).toEqual({
-        [RELEASE_CHANNEL_BLOCK]:
-          'This is not a channel id. Open the channel details in Slack and copy the id at the bottom.',
+        [RELEASE_CHANNEL_BLOCK]: 'Choose a public or a private channel.',
       });
     });
 
-    it('refuses a notification channel that is not a channel id and names it', async () => {
+    it('refuses a notification channel that is a direct message', async () => {
       const response = await submitNewConfiguration({
-        notificationChannelIds: 'C2, team-a',
+        notificationChannelIds: ['C2', 'D0DIRECT'],
       });
 
       expect(response.body.errors).toEqual({
         [NOTIFICATION_CHANNELS_BLOCK]:
-          '`team-a` is not a channel id. Separate ids with commas.',
+          'Choose public or private channels only.',
       });
     });
 
@@ -674,6 +748,18 @@ describe('release > configuration modal', () => {
         PROJECT_BLOCK,
         RELEASE_CHANNEL_BLOCK,
       ]);
+    });
+
+    it('stores a private channel whose id starts with G', async () => {
+      const response = await submitNewConfiguration({
+        notificationChannelIds: ['G2'],
+        releaseChannelId: 'G1',
+      });
+
+      expect(response.status).toEqual(204);
+      expect(await getReleaseConfig(projectFixture.id, 'gitlab')).toMatchObject(
+        { notificationChannelIds: ['G2'], releaseChannelId: 'G1' },
+      );
     });
 
     it('stores nothing when a field is refused', async () => {
@@ -715,7 +801,7 @@ describe('release > configuration modal', () => {
     });
 
     it('announces one time in a channel that is both the release channel and a notification channel', async () => {
-      await submitNewConfiguration({ notificationChannelIds: 'C1, C2' });
+      await submitNewConfiguration({ notificationChannelIds: ['C1', 'C2'] });
       await waitFor(() => expect(postedMessages()).toHaveLength(2));
 
       expect(postedMessages().map(({ channel }) => channel)).toEqual([
@@ -742,7 +828,7 @@ describe('release > configuration modal', () => {
       expect(
         postedMessages().find(({ channel }) => channel === 'U1')?.text,
       ).toEqual(
-        'The release configuration of project `diaspora/diaspora-project-site` is saved, but Homer could not post in <#C2>. Check that the id is right and that Homer is a member of the channel.',
+        'The release configuration of project `diaspora/diaspora-project-site` is saved, but Homer could not post in <#C2>. Check that the channel is not archived and, if it is private, that Homer is a member of it.',
       );
       expect(await getReleaseConfig(projectFixture.id, 'gitlab')).toBeDefined();
     });
@@ -878,7 +964,7 @@ describe('release > configuration modal', () => {
       );
 
       expect(block?.hint?.text).toEqual(
-        'The channel where the project is released, for example C0123ABCD.',
+        'The channel where the project is released.',
       );
     });
 
@@ -910,15 +996,17 @@ describe('release > configuration modal', () => {
           .initial_option?.value,
       ).toEqual('semanticReleaseTagManager');
       expect(
-        elementOf<PlainTextInput>(view, 'release-config-release-channel-block')
-          .initial_value,
+        elementOf<ConversationsSelect>(
+          view,
+          'release-config-release-channel-block',
+        ).initial_conversation,
       ).toEqual(CHANNEL_ID);
       expect(
-        elementOf<PlainTextInput>(
+        elementOf<MultiConversationsSelect>(
           view,
           'release-config-notification-channels-block',
-        ).initial_value,
-      ).toEqual('C2, C3');
+        ).initial_conversations,
+      ).toEqual(['C2', 'C3']);
       expect(
         elementOf<PlainTextInput>(view, 'release-config-description-block')
           .initial_value,
@@ -941,6 +1029,62 @@ describe('release > configuration modal', () => {
       expect(
         changeBlockIds.filter((blockId) => newBlockIds.includes(blockId)),
       ).toEqual([]);
+    });
+
+    it('gives its inputs other block ids when a second configuration is loaded, so that Slack does not keep the channels of the first one', async () => {
+      await createReleaseConfig(
+        makeReleaseConfig({
+          notificationChannelIds: ['C7'],
+          projectId: 7,
+          releaseChannelId: CHANNEL_ID,
+        }),
+      );
+      const firstForm = await loadFromList();
+      const secondForm = await sendBlockAction(
+        {
+          action_id: 'release-config-load-action',
+          selected_option: { value: '7' },
+        },
+        firstForm,
+      );
+      const firstBlockIds = inputBlocksOf(firstForm).map(
+        ({ block_id }) => block_id,
+      );
+      const secondBlockIds = inputBlocksOf(secondForm).map(
+        ({ block_id }) => block_id,
+      );
+
+      expect(secondBlockIds).toHaveLength(6);
+      expect(
+        secondBlockIds.filter((blockId) => firstBlockIds.includes(blockId)),
+      ).toEqual([]);
+      expect(
+        elementOf<MultiConversationsSelect>(
+          secondForm,
+          'release-config-notification-channels-block',
+        ).initial_conversations,
+      ).toEqual(['C7']);
+    });
+
+    it('shows a sentence in place of the form when Slack refuses the form', async () => {
+      const firstView = await openModal();
+      (slackBotWebClient.views.update as jest.Mock).mockRejectedValueOnce(
+        new Error('invalid_arguments'),
+      );
+
+      await sendBlockAction(
+        {
+          action_id: 'release-config-load-action',
+          selected_option: { value: `${projectFixture.id}` },
+        },
+        firstView,
+      );
+
+      await waitFor(() =>
+        expect(textOf(lastUpdatedView(), 'release-config-error-block')).toEqual(
+          'Homer could not load the release configurations :homer-stressed: Try again later.',
+        ),
+      );
     });
 
     it('opens on the configuration of the project given by id in the command', async () => {
@@ -1203,7 +1347,7 @@ describe('release > configuration modal', () => {
       it('stores the changed values and who changed them', async () => {
         const response = await submitChange({
           hasReleasePipeline: true,
-          notificationChannelIds: 'C4',
+          notificationChannelIds: ['C4'],
           releaseChannelId: 'C9',
           releaseManager: 'libraryReleaseManager',
           releaseTagManager: 'stableDateReleaseTagManager',
@@ -1229,7 +1373,7 @@ describe('release > configuration modal', () => {
         await submitChange({
           description: 'The website',
           hasReleasePipeline: false,
-          notificationChannelIds: 'C2, C4',
+          notificationChannelIds: ['C2', 'C4'],
           releaseChannelId: 'C9',
         });
         await waitFor(() => expect(postedMessages()).toHaveLength(5));
@@ -1286,7 +1430,7 @@ describe('release > configuration modal', () => {
         await submitChange({
           description: 'The website',
           hasReleasePipeline: false,
-          notificationChannelIds: 'C3, C2',
+          notificationChannelIds: ['C3', 'C2'],
           releaseChannelId: CHANNEL_ID,
         });
 
@@ -1324,6 +1468,22 @@ describe('release > configuration modal', () => {
           ':homer: <@U2> changed the release configuration of project `diaspora/diaspora-project-site` (GitLab).\n' +
             '• Description: The website → none',
         );
+      });
+
+      it('refuses the typed channel ids of a modal that an earlier Homer opened and keeps the notification channels', async () => {
+        const response = await submitChange({
+          hasTypedChannels: true,
+          releaseChannelId: CHANNEL_ID,
+        });
+
+        expect(response.body.errors).toEqual({
+          [CHANGE_RELEASE_CHANNEL_BLOCK]:
+            'Choose a public or a private channel.',
+        });
+        expect(
+          (await getReleaseConfig(projectFixture.id, 'gitlab'))
+            ?.notificationChannelIds,
+        ).toEqual(['C2', 'C3']);
       });
 
       it('stores nothing when the project of the modal cannot be read', async () => {
@@ -1440,7 +1600,7 @@ describe('release > configuration modal', () => {
         const response = await submitChange({
           releaseChannelId: CHANNEL_ID,
           releaseManager: 'githubReleaseManager',
-          notificationChannelIds: 'C4',
+          notificationChannelIds: ['C4'],
         });
 
         expect(response.status).toEqual(204);
@@ -1514,7 +1674,7 @@ describe('release > configuration modal', () => {
 
         it('allows a change of notification channels', async () => {
           const response = await submitChange({
-            notificationChannelIds: 'C4',
+            notificationChannelIds: ['C4'],
             releaseChannelId: CHANNEL_ID,
           });
 

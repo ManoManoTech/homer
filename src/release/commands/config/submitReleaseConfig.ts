@@ -19,6 +19,7 @@ import {
 } from './utils/announceReleaseConfig';
 import { refreshReleaseConfigProjectPath } from './utils/fillReleaseConfigProjectPaths';
 import { findProject } from './utils/findProject';
+import { isChannelId } from './utils/isChannelId';
 import {
   listAvailableProviders,
   PROVIDER_LABELS,
@@ -29,12 +30,15 @@ import {
   parseReleaseConfigModalState,
 } from './viewBuilders/buildReleaseConfigModalView';
 
-const CHANNEL_ID = /^[CG][A-Z0-9]+$/;
-
 type Errors = Record<string, string>;
 
-interface Field {
+interface SubmittedElement {
   /** The block id carries a suffix, so it is read from the submission. */
+  blockId: string;
+  element: Record<string, any>;
+}
+
+interface Field {
   blockId: string;
   value: string | undefined;
 }
@@ -231,21 +235,21 @@ async function readFormValues(
 ): Promise<FormValues> {
   const managerField = getField(values, 'release-config-manager-input');
   const tagManagerField = getField(values, 'release-config-tag-manager-input');
-  const releaseChannelField = getField(
+  const releaseChannel = findElement(
     values,
     'release-config-release-channel-input',
   );
-  const notificationChannelsField = getField(
+  const notificationChannels = findElement(
     values,
     'release-config-notification-channels-input',
   );
+  // Read from the pickers only, never from a typed text. A modal that Homer
+  // 3.1.0 opened has typed ids: its save must be refused here, or it would
+  // remove every notification channel.
+  const releaseChannelId: string =
+    releaseChannel.element.selected_conversation ?? '';
   const notificationChannelIds = [
-    ...new Set(
-      (notificationChannelsField.value ?? '')
-        .split(',')
-        .map((entry) => entry.trim())
-        .filter(Boolean),
-    ),
+    ...new Set<string>(notificationChannels.element.selected_conversations),
   ];
   const releaseManagerName = managerField.value ?? '';
   const releaseManager =
@@ -273,16 +277,12 @@ async function readFormValues(
       'This release tag manager does not exist. Choose another one.';
   }
 
-  if (!CHANNEL_ID.test(releaseChannelField.value ?? '')) {
-    errors[releaseChannelField.blockId] =
-      'This is not a channel id. Open the channel details in Slack and copy the id at the bottom.';
+  if (!isChannelId(releaseChannelId)) {
+    errors[releaseChannel.blockId] = 'Choose a public or a private channel.';
   }
-  const wrongNotificationChannel = notificationChannelIds.find(
-    (entry) => !CHANNEL_ID.test(entry),
-  );
-  if (wrongNotificationChannel !== undefined) {
-    errors[notificationChannelsField.blockId] =
-      `\`${wrongNotificationChannel}\` is not a channel id. Separate ids with commas.`;
+  if (!notificationChannelIds.every(isChannelId)) {
+    errors[notificationChannels.blockId] =
+      'Choose public or private channels only.';
   }
 
   return {
@@ -295,17 +295,25 @@ async function readFormValues(
     hasReleasePipeline:
       getField(values, 'release-config-options-input').value !== undefined,
     notificationChannelIds,
-    releaseChannelId: releaseChannelField.value ?? '',
+    releaseChannelId,
     releaseManager: releaseManagerName,
     releaseTagManager: tagManagerField.value,
   };
 }
 
-function getField(values: Record<string, any>, actionId: string): Field {
+function findElement(
+  values: Record<string, any>,
+  actionId: string,
+): SubmittedElement {
   const [blockId, block] = Object.entries(values).find(
     ([, actions]) => actions?.[actionId] !== undefined,
   ) ?? [actionId, {}];
-  const element = block[actionId] ?? {};
+
+  return { blockId, element: block[actionId] ?? {} };
+}
+
+function getField(values: Record<string, any>, actionId: string): Field {
+  const { blockId, element } = findElement(values, actionId);
   const value: unknown =
     element.value ??
     element.selected_option?.value ??
